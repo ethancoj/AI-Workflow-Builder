@@ -19,10 +19,10 @@ FIELDS = {
 # merchant facts are inserted by the application, never copied from model output.
 WORDS = {
     "location": "area areas location neighbourhood neighborhood part town city suburb based located live around staying place visit come over kawasan lokasi tempat tinggal duduk dekat kat di datang rumah",
-    "date": "day date days dates visit come over free available hari tarikh bila datang lapang",
+    "date": "day date days dates visit come over free available hari tarikh bila datang lapang temujanji janji temu",
     "time": "time timing hour morning afternoon evening am pm prefer pagi petang malam pukul jam berapa masa waktu atau",
-    "service": "service services need looking interested help done type kind servis perkhidmatan jenis perlukan buat bantu",
-    "welcome": "help assist today need looking service services bantu hari ini servis perlukan",
+    "service": "service services need looking interested help done type kind servis perkhidmatan jenis perlukan buat bantu tanya ingin",
+    "welcome": "help assist today need looking service services bantu hari ini servis perlukan ingin tahu tanya",
 }
 COMMON = set("""a an the in at to do you u your are is would could we should i can may me
 my know for from on be that of like works work suits suit best better convenient good
@@ -35,7 +35,7 @@ REQUIRED = {
     "date": r"\b(day|date|days|dates|hari|tarikh|bila)\b",
     "time": r"\b(time|timing|hour|pukul|jam|masa|waktu)\b",
     "service": r"\b(services?|servis|perkhidmatan)\b",
-    "welcome": r"\b(help|assist|bantu|services?|servis)\b",
+    "welcome": r"\b(help|assist|bantu|services?|servis|ingin tahu|nak tahu|nak tanya)\b",
 }
 
 
@@ -116,10 +116,16 @@ async def render(services, plan, fallback):
     if provider == "openai" and not os.getenv("OPENAI_API_KEY", "").strip():
         return fallback, "reply: backend (missing key)"
     example = FIELDS[plan["ask"]][int(plan["language"] == "ms")]
-    hint = ""
-    if plan["ask"] == "date":
-        hint = ("Include the word 'hari' or 'tarikh'. " if plan["language"] == "ms"
-                else "Include the word 'day' or 'date'. Avoid booking jargon. ")
+    if plan["language"] == "ms":
+        hint = {
+            "date": "Ask for the day using 'hari' or 'tarikh', without suggesting one. ",
+            "location": "Ask for 'kawasan', not a full address. ",
+            "service": "Ask which 'servis' they need, without listing options. ",
+            "time": "Ask for 'pukul' or 'waktu', without offering a slot. ",
+            "welcome": "Use 'bantu' to offer help. ",
+        }[plan["ask"]]
+    else:
+        hint = "Include the word 'day' or 'date'. Avoid booking jargon. " if plan["ask"] == "date" else ""
     instructions = (
         "Write ONLY one short, natural question ending in ?. Ask only for the specified field. "
         "Use casual Malaysian Malay for ms, English for en. No greeting or preamble. "

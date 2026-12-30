@@ -101,6 +101,24 @@ def test_catalogue_then_area_retains_both_entities(flow, provider, monkeypatch):
     assert "13:00-14:30" in reply(offer)
     assert "released" in reply(send(flow, "release", send(flow, "1", offer)))
     assert len(provider) == 3
+
+
+@pytest.mark.parametrize("field,draft", [
+    ("date", "Hari apa yang sesuai untuk temujanji?"),
+    ("date", "Tarikh apa yang sesuai untuk janji temu?"),
+    ("service", "Nak tanya servis apa yang anda perlukan?"),
+    ("welcome", "Apa yang anda ingin tahu?"),
+])
+def test_malay_followup_replay(field, draft):
+    from runtime.reply_bridge import safe_question
+    plan = {"ask": field, "language": "ms"}
+    assert safe_question(draft, plan) == draft
+    assert safe_question(draft, dict(plan, ask="location")) is None
+    assert safe_question(draft, dict(plan, language="en")) is None
+    for suffix in (" esok", " RM100", " sudah disahkan", " dan lokasi"):
+        assert safe_question(draft[:-1] + suffix + "?", plan) is None
+
+
 def test_date_question_from_live_draft():
     from runtime.reply_bridge import safe_question
     plan = {"ask": "date", "language": "en"}
