@@ -37,6 +37,7 @@ End step without a message), the engine sends SAFETY_NET_REPLY and marks the tur
 from __future__ import annotations
 
 import re
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any, Optional, Protocol
 
@@ -51,7 +52,7 @@ QUOTE_ESCALATED = "escalated"
 
 # Steps that need a new customer message before they can run, so an LLM reply
 # pauses the conversation before them instead of running them on the same message.
-NEEDS_FRESH_INPUT = {"llm", "condition", "quote"}
+NEEDS_FRESH_INPUT = {"llm", "condition", "quote", "appointment"}
 
 SAFETY_NET_REPLY = "Thanks for your message! Someone from our team will get back to you shortly."
 ASK_FOR_PHOTO = "Could you send a clear photo of the item? I'll use it to estimate the price."
@@ -86,6 +87,7 @@ class QuoteOutcome:
     escalated: bool
     reasoning: str = ""
     unusable: bool = False  # the photo couldn't be assessed at all (wrong object, too unclear)
+    service_type: str = ""  # merchant rubric, never inferred from the generated reply
 
 
 @dataclass
@@ -204,6 +206,32 @@ async def run_turn(
 ) -> TurnResult:
     graph = Graph(flow)
     st = _clean_state(state, graph)
+    from . import booking_management
+    incoming = state if isinstance(state, dict) else {}
+    if booking_management.route(message.text, incoming):
+        merchant = getattr(services, "merchant_id", None)
+        visit = next((n for n in graph.nodes.values() if n.get("type") == "appointment"), None)
+        if visit and merchant:
+            token = incoming.get("manageTicket")
+            if token is not None and (not isinstance(token,str) or len(token)>128):
+                raise WorkflowError("Start a new conversation.")
+            if incoming.get("appointmentTicket") and await asyncio.to_thread(
+                booking_management.has_hold, merchant, incoming["appointmentTicket"]
+            ):
+                return TurnResult([Reply("Start a new conversation to manage an existing booking. Release any hold first.")], incoming)
+            answer, fresh = await asyncio.to_thread(booking_management.customer, merchant, message.text, token)
+            result = _new_state()
+            if fresh:
+                result.update(node=visit["id"],manageTicket=fresh)
+            return TurnResult([Reply(answer)],result,[TraceStep(visit["id"],"appointment","Manage existing booking")],finished=not fresh)
+        if incoming.get("manageTicket") or "bk-" in message.text.lower():
+            raise WorkflowError("Use an Appointment workflow to manage this booking.")
+    from . import handoff
+    origin = st["node"]
+    pending = state.get("handoffTicket") if origin and isinstance(state, dict) else None
+    if pending is not None and (not isinstance(pending, str) or not pending or len(pending) > 128):
+        raise WorkflowError("Reset the test conversation.")
+    quoted_service = ""
     replies: list[Reply] = []
     trace: list[TraceStep] = []
 
@@ -226,6 +254,16 @@ async def run_turn(
         st["node"] = node_id
         st["history"] = st["history"][-MAX_HISTORY:]
         return TurnResult(replies, st, trace)
+
+    async def pause_before(node_id: str) -> TurnResult:
+        merchant = getattr(services, "merchant_id", None)
+        if merchant and any(n.get("type") == "appointment" for n in graph.nodes.values()):
+            ticket = await asyncio.to_thread(handoff.save, merchant, graph, flow, origin, pending,
+                                             node_id, message.text, quoted_service)
+            if ticket:
+                st["handoffTicket"] = ticket
+                trace.append(TraceStep(node_id, graph.nodes[node_id]["type"], "Saved customer details for appointment"))
+        return wait_at(node_id)
 
     st["history"].append({"role": "customer", "text": message.text or ("[photo]" if message.has_photo else "")})
 
@@ -266,8 +304,33 @@ async def run_turn(
             nxt = graph.next_id(current)
             if nxt is not None and graph.nodes[nxt].get("type") in NEEDS_FRESH_INPUT:
                 trace.append(TraceStep(current, "llm", "Waiting for the customer’s next message"))
-                return wait_at(nxt)
+                return await pause_before(nxt)
             current = nxt
+
+        elif ntype == "appointment":
+            from .appointments import turn
+            merchant = getattr(services, "merchant_id", None)
+            if not merchant:
+                raise WorkflowError("Appointment testing requires a merchant session.")
+            token = state.get("appointmentTicket") if isinstance(state, dict) and state.get("node") == current else None
+            if token is not None and not isinstance(token, str):
+                raise WorkflowError("Reset the test conversation.")
+            from .reply_bridge import render
+            plan = {}
+            if pending and token:
+                raise WorkflowError("Conflicting conversation tickets. Reset test chat.")
+            facts = await asyncio.to_thread(handoff.transfer, merchant, flow, origin, pending) if pending else None
+            answer, token, note = await asyncio.to_thread(turn, merchant, flow, node, token, message.text, plan, facts)
+            if facts:
+                note += " | carried " + ", ".join(sorted(k for k,v in facts.items() if v))
+            answer, provenance = await render(services, plan, answer)
+            note += " | " + provenance
+            say(Reply(answer))
+            trace.append(TraceStep(current, ntype, note))
+            if token:
+                st["appointmentTicket"] = token
+                return wait_at(current)
+            return finish()
 
         elif ntype == "condition":
             branches = [b for b in data.get("branches") or [] if isinstance(b, dict) and b.get("id")]
@@ -283,7 +346,21 @@ async def run_turn(
                 intent_branches = [b for b in branches if b.get("match") == "intent" and str(b.get("value", "")).strip()]
                 if intent_branches and message.text.strip():
                     intents = [str(b["value"]).strip() for b in intent_branches]
-                    found = await services.classify_intent(message.text, intents)
+                    destination = next((n for b in intent_branches
+                                        if (n := graph.nodes.get(graph.next_id(current, b["id"]), {})).get("type") == "appointment"), None)
+                    if destination:
+                        from .workflow_intents import WorkflowIntentAdapter
+                        from .appointments import settings
+                        cfg = settings(destination.get("data"))
+                        found = await WorkflowIntentAdapter(cfg).classify_intent(message.text, intents)
+                        if not found:
+                            others = [str(b["value"]).strip() for b in intent_branches
+                                      if graph.nodes.get(graph.next_id(current, b["id"]), {}).get("type") != "appointment"]
+                            if others:
+                                guess = await services.classify_intent(message.text, others)
+                                found = guess if guess in others else None
+                    else:
+                        found = await services.classify_intent(message.text, intents)
                     for b in intent_branches:
                         if found and str(b["value"]).strip().lower() == found.lower():
                             chosen, note = b["id"], f"Customer wants: {str(b['value']).strip().replace('_', ' ')}"
@@ -300,7 +377,7 @@ async def run_turn(
             if not message.has_photo:
                 say(Reply(ASK_FOR_PHOTO))
                 trace.append(TraceStep(current, "quote", "No photo yet, asked the customer for one"))
-                return wait_at(current)
+                return await pause_before(current)
             outcome = await services.quote_photo(rubric_id, message.image or b"", message.image_type or "image/jpeg")
             if outcome.unusable and st["photo_attempts"] < MAX_PHOTO_RETRIES:
                 st["photo_attempts"] += 1
@@ -309,7 +386,7 @@ async def run_turn(
                     current, "quote",
                     f"Photo couldn’t be assessed, asked for a clearer one (try {st['photo_attempts']} of {MAX_PHOTO_RETRIES})",
                 ))
-                return wait_at(current)
+                return await pause_before(current)
             st["photo_attempts"] = 0
             if outcome.escalated:
                 say(Reply(
@@ -322,12 +399,13 @@ async def run_turn(
                 current = graph.next_id(current, QUOTE_ESCALATED)
             else:
                 say(Reply(quote_message(outcome), kind="quote", quote=outcome))
+                quoted_service = outcome.service_type
                 trace.append(TraceStep(current, "quote", f"Quoted {outcome.level_name}, RM{outcome.price:.0f} ({outcome.confidence:.0%} confident)"))
                 current = graph.next_id(current, QUOTE_QUOTED)
             # The photo message is used up: a Condition or another Quote waits for a new message.
             # An LLM step runs straight away so it can follow up on the quote (e.g. offer a booking).
-            if current is not None and graph.nodes[current].get("type") in ("condition", "quote"):
-                return wait_at(current)
+            if current is not None and graph.nodes[current].get("type") in ("condition", "quote", "appointment"):
+                return await pause_before(current)
 
         elif ntype == "end":
             closing = str(data.get("message") or "").strip()

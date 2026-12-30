@@ -7,12 +7,13 @@ import { useBuilderStore } from '@/lib/workflow/builderStore'
 import { NODE_META, isWorkflowNodeType } from '@/lib/workflow/nodeMeta'
 import { useTestRunStore } from '@/lib/workflow/testRunStore'
 import { useIssues } from './WorkflowChecks'
+import BookingManager from './BookingManager'
 
 // Mirrors the response of POST /api/runtime/test (apps/api/routers/runtime.py).
 type QuoteOutcome = { level_name: string; price: number; confidence: number; escalated: boolean; reasoning: string }
 type BotReply = { text: string; kind: 'text' | 'quote' | 'escalation' | 'fallback'; quote: QuoteOutcome | null }
 type TraceStep = { node_id: string; node_type: string; note: string }
-type RunState = { node: string | null; history: { role: string; text: string }[] }
+type RunState = { node: string | null; history: { role: string; text: string }[]; appointmentTicket?: string; handoffTicket?: string; manageTicket?: string }
 type TurnResponse = {
   replies: BotReply[]
   state: RunState
@@ -112,9 +113,10 @@ export default function TestChat() {
       <header className="flex items-start gap-2 border-b border-divider px-4 py-3">
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold">Test chat</h2>
+          <BookingManager />
           <p className="text-xs text-muted">
-            Chat as a customer with the workflow on the canvas, unsaved changes included. Uses the real AI; nothing is sent
-            to customers.
+            Test the current canvas. AI steps may call live services. Appointments use a shared test calendar.
+            Send RELEASE before resetting to free a hold. No messages go to customers.
           </p>
         </div>
         <button

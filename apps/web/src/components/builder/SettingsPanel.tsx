@@ -8,6 +8,7 @@ import { useBuilderStore } from '@/lib/workflow/builderStore'
 import { INTENT_LABELS, NODE_META, newId } from '@/lib/workflow/nodeMeta'
 import type {
   ConditionBranch,
+  AppointmentNode,
   ConditionNode,
   EndNode,
   LlmNode,
@@ -94,9 +95,41 @@ function NodeForm({ node }: { node: WorkflowNode }) {
       return <ConditionForm node={node} />
     case 'quote':
       return <QuoteForm node={node} />
+    case 'appointment':
+      return <AppointmentForm node={node} />
     case 'end':
       return <EndForm node={node} />
   }
+}
+
+import merchantExamples from '@/lib/workflow/merchantExamples.json'
+
+function AppointmentForm({ node }: { node: AppointmentNode }) {
+  const update = useBuilderStore((s) => s.updateNodeData<AppointmentNode>)
+  const fields: [keyof AppointmentNode['data'], string][] = [
+    ['business','Business name'], ['industry','Business type'], ['services','Services, separated by commas'],
+    ['minutes','Minutes per service, in the same order'], ['areas','Service areas'],
+    ['serviceNames','Other service names (optional)'], ['areaNames','Other area names (optional)'],
+    ['urgent','Urgency keywords'], ['hours','Monday to Sunday, seven ranges or Closed'],
+    ['blackouts','Blocked dates (YYYY-MM-DD, comma separated)'], ['buffer','Travel buffer (minutes)'],
+    ['hold','Hold duration (minutes)'], ['cap','Maximum daily appointments'],
+  ]
+  return <div className="space-y-4">
+    <p className="text-xs text-muted">This step ends the flow. In Test Chat, reply BOOK 1 to hold a listed time, then CONFIRM or RELEASE. Test appointments stay in a separate local calendar.</p>
+    <details className="space-y-2 text-sm">
+      <summary className="cursor-pointer font-medium">Try a business example</summary>
+      <p>Replace the catalogue, business details, areas, urgency and travel buffer. Hours and date limits stay unchanged.</p>
+      <div className="flex flex-wrap gap-2">{merchantExamples.map(example =>
+        <button type="button" key={example.industry} className="rounded-lg border px-3 py-2 hover:bg-slate-50"
+          onClick={()=>{if(window.confirm('Replace current business details with the '+example.industry+' example?')) update(node.id,example)}}>{example.industry}</button>)}</div>
+    </details>
+    {fields.map(([key,label]) => <Field key={key} label={label}>
+      <textarea rows={key === 'hours' ? 4 : ['services','serviceNames','areaNames'].includes(key) ? 3 : 1} className={inputClass}
+        value={node.data[key] ?? ''} onChange={(e) => update(node.id, { [key]: e.target.value })} />
+      {key==='serviceNames' && <p className="text-xs text-muted">One line per listed service, e.g. Haircut = trim fringe, gunting poni</p>}
+      {key==='areaNames' && <p className="text-xs text-muted">One line per listed area, e.g. Subang Jaya = sj, subang</p>}
+    </Field>)}
+  </div>
 }
 
 function StartForm({ node }: { node: StartNode }) {

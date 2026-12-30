@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "start-0bc6ae1c",
+      "type": "start",
+      "position": {
+        "x": 48,
+        "y": 0
+      },
+      "data": {
+        "trigger": "any_message",
+        "keywords": []
+      }
+    },
+    {
+      "id": "appointment-18f8f132",
+      "type": "appointment",
+      "position": {
+        "x": 0,
+        "y": 160
+      },
+      "data": {
+        "business": "CoolBreeze Aircon Services",
+        "services": "Aircon Service, Chemical Wash, Gas Top-Up, Troubleshooting",
+        "minutes": "90, 120, 60, 60",
+        "areas": "Shah Alam, Subang, Klang, PJ",
+        "urgent": "urgent, leaking, busuk, mati",
+        "hours": "09:00-18:00, 09:00-18:00, 09:00-18:00, 09:00-18:00, 09:00-17:00, 10:00-15:00, Closed",
+        "blackouts": "",
+        "buffer": "30",
+        "hold": "15",
+        "cap": "4"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-738aec58",
+      "source": "start-0bc6ae1c",
+      "target": "appointment-18f8f132",
+      "sourceHandle": null,
+      "targetHandle": null
+    }
+  ]
+}

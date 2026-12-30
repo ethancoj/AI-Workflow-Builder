@@ -95,6 +95,18 @@ export function checkWorkflow(nodes: WorkflowNode[], edges: Edge[]): Issue[] {
         }
         break
 
+      case 'appointment': {
+        const list = (s: string) => s.split(',').map(v => v.trim()).filter(Boolean)
+        const durations = list(n.data.minutes)
+        if (!list(n.data.areas).length || !durations.length || list(n.data.services).length !== durations.length ||
+            durations.some(v => !/^[1-9]\d*$/.test(v) || Number(v) > 1440) || list(n.data.hours).length !== 7 ||
+            !/^\d+$/.test(n.data.buffer) || !/^[1-9]\d*$/.test(n.data.cap) || !/^[1-9]\d*$/.test(n.data.hold)) {
+          issues.push({ id: `appointment-${n.id}`, severity: 'error', nodeId: n.id,
+            title: 'Check appointment settings',
+            detail: 'Enter service areas, one duration per service, seven daily hours and valid booking limits.' })
+        }
+        break
+      }
       case 'llm':
         if (!n.data.persona.trim() && !n.data.instructions.trim()) {
           issues.push({

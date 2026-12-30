@@ -3,7 +3,8 @@ import type { Edge, Node } from '@xyflow/react'
 // Shape of a saved workflow. The FastAPI translation layer reads this JSON,
 // so treat field names here as a contract: bump WorkflowJson.version on breaking changes.
 
-export type WorkflowNodeType = 'start' | 'llm' | 'condition' | 'quote' | 'end'
+export type WorkflowNodeType = 'start' | 'llm' | 'condition' | 'quote' | 'appointment' | 'end'
+export type AppointmentNode = Node<Record<'business' | 'services' | 'minutes' | 'areas' | 'urgent' | 'hours' | 'blackouts' | 'buffer' | 'hold' | 'cap', string> & { industry?: string; serviceNames?: string; areaNames?: string }, 'appointment'>
 
 export type StartData = {
   trigger: 'any_message' | 'keyword'
@@ -40,7 +41,7 @@ export type ConditionNode = Node<ConditionData, 'condition'>
 export type QuoteNode = Node<QuoteData, 'quote'>
 export type EndNode = Node<EndData, 'end'>
 
-export type WorkflowNode = StartNode | LlmNode | ConditionNode | QuoteNode | EndNode
+export type WorkflowNode = StartNode | LlmNode | ConditionNode | QuoteNode | AppointmentNode | EndNode
 
 export type WorkflowJson = {
   version: 1
