@@ -208,9 +208,9 @@ async def run_turn(
     st = _clean_state(state, graph)
     from . import booking_management
     incoming = state if isinstance(state, dict) else {}
-    if booking_management.route(message.text, incoming):
+    visit = next((n for n in graph.nodes.values() if n.get("type") == "appointment"), None)
+    if booking_management.route(message.text, incoming, visit):
         merchant = getattr(services, "merchant_id", None)
-        visit = next((n for n in graph.nodes.values() if n.get("type") == "appointment"), None)
         if visit and merchant:
             token = incoming.get("manageTicket")
             if token is not None and (not isinstance(token,str) or len(token)>128):
@@ -219,7 +219,7 @@ async def run_turn(
                 booking_management.has_hold, merchant, incoming["appointmentTicket"]
             ):
                 return TurnResult([Reply("Start a new conversation to manage an existing booking. Release any hold first.")], incoming)
-            answer, fresh = await asyncio.to_thread(booking_management.customer, merchant, message.text, token)
+            answer, fresh = await asyncio.to_thread(booking_management.customer, merchant, message.text, token, visit)
             result = _new_state()
             if fresh:
                 result.update(node=visit["id"],manageTicket=fresh)

@@ -14,10 +14,10 @@ from .engine import WorkflowError
 
 REFERENCE = re.compile(r"\bBK-[A-Z0-9]{16}\b", re.I)
 CANCEL = re.compile(r"\b(cancel|batalkan|batal|tak jadi)\b", re.I)
-MOVE = re.compile(r"\b(reschedule|move|change|postpone|tukar|ubah|pinda|anjak)\b", re.I)
-VISIT = re.compile(r"\b(?:appointment|booking|tempahan|appt|reservation)\b", re.I)
+MOVE = re.compile(r"\b(reschedule|move|change|postpone|tukar|ubah|pinda|anjak|shift(?= (?:my|the|our|appointment|booking)))\b", re.I)
+VISIT = re.compile(r"\b(?:appointment|booking|tempahan|appt|reservation|my visit|janji temu)\b", re.I)
 POLICY = re.compile(r"\b(?:policy|polisi|fees?|charges?|charged|refund|penalty|caj|denda|bayar|deposit)\b")
-WITHDRAW = re.compile(r"\b(?:don't|dont|do not|jangan|tak nak|taknak|x nak|no need|tak payah)\s+(?:cancel|batal(?:kan)?|move|change|reschedule|tukar|ubah)\b")
+WITHDRAW = re.compile(r"\b(?:don't|dont|do not|jangan|tak nak|taknak|x nak|no need|tak payah)\s+(?:cancel|batal(?:kan)?|move|change|reschedule|tukar|ubah|shift)\b")
 CONFIRM_CANCEL = {"confirm cancel","confirm cancellation","sahkan batal"}
 CONFIRM_MOVE = {"confirm","confirm move","sahkan"}
 SAME_TIME = re.compile(r"\b(?:same time|same hour|masa (?:yang )?sama|waktu (?:yang )?sama|jam (?:yang )?sama|kul sama)\b")
@@ -157,11 +157,28 @@ def has_hold(merchant, ticket):
             AND confirmed=0 AND expires>? AND slot IS NOT NULL""", (merchant,ticket,time.time())).fetchone())
 
 
-def route(text, state):
+def move_request(text, visit=None):
+    """A service like 'Oil Change' is not itself a request to move a booking."""
+    if visit and re.search(r"\b(?:change|tukar)\b", text, re.I):
+        from .appointments import settings
+        try:
+            aliases = settings(visit.get("data")).nlu.serviceAliases
+        except WorkflowError:
+            # Invalid drafts should still allow management of a saved booking.
+            aliases = {}
+        names = [name for service, other in aliases.items() for name in (service, *other)
+                 if len(name.split()) > 1 and re.search(r"\b(?:change|tukar)\b", name, re.I)]
+        for name in sorted(names, key=len, reverse=True):
+            pattern = r"\b" + r"\s+".join(map(re.escape, name.split())) + r"\b"
+            text = re.sub(pattern, "service", text, flags=re.I)
+    return bool(MOVE.search(text))
+
+
+def route(text, state, visit=None):
     if state.get("manageTicket") or re.search(r"\bBK-", text, re.I):
         return True
     key = followups.clean(text).rstrip("?")
-    return bool((VISIT.search(key) and (MOVE.search(key) or CANCEL.search(key)))
+    return bool((VISIT.search(key) and (move_request(key, visit) or CANCEL.search(key)))
                 or re.fullmatch(r"(?:please |boleh |nak )?check (?:my |existing )?(?:appointment|booking|tempahan|appt)(?: saya)?", key)
                 or re.match(r"(?:(?:nak|tolong|boleh|can i|i want to|please) )*reschedule\b", key))
 
@@ -198,7 +215,8 @@ def describe(item):
     return f"{item['service']} in {item['area']} on {item['date']} at {item['start']}"
 
 
-def customer(merchant, text, token):
+def customer(merchant, text, token, visit=None):
+    moving = move_request(text, visit)
     with transaction() as db:
         session = {}
         if token:
@@ -224,7 +242,7 @@ def customer(merchant, text, token):
         if POLICY.search(clean):
             session = {k:v for k,v in session.items() if k in ("ref","version")}
             return wait("The merchant will need to confirm any fees or refund terms. No changes made. Reply CANCEL, RESCHEDULE or STOP.")
-        if CANCEL.search(clean) and MOVE.search(clean):
+        if CANCEL.search(clean) and moving:
             session = {k:v for k,v in session.items() if k in ("ref","version")}
             return wait("Would you like to cancel or reschedule? No changes made.")
         refs = REFERENCE.findall(text)
@@ -240,7 +258,7 @@ def customer(merchant, text, token):
         if not session.get("ref"):
             if CANCEL.search(clean):
                 session = {"action":"cancel"}
-            elif MOVE.search(clean):
+            elif moving:
                 session["action"] = "move"
             if session.get("action") == "move":
                 session["requested"] = requested_time(clean,session.get("requested"))
@@ -274,7 +292,7 @@ def customer(merchant, text, token):
         choice = followups.selection(text,len(choices)) if choices else None
         if CANCEL.search(key):
             session.update(action="cancel",choices=[])
-        elif MOVE.search(key):
+        elif moving:
             session.update(action="move")
         if session.get("action") == "cancel":
             session.update(pending="cancel")
