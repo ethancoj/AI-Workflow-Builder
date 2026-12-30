@@ -39,6 +39,12 @@ def serve():
 
 
 def run():
+    # Exercise the real clock in the preview interpreter before fixing the test date.
+    from runtime.rojak import today_anchor
+    from datetime import datetime, timezone, timedelta
+    with patch.dict(os.environ, {"DEMO_ANCHOR_DATE": ""}):
+        assert today_anchor() == datetime.now(timezone(timedelta(hours=8))).date()
+    print("PASS: Malaysia local date without a simulated clock")
     flow = Path(__file__).with_name("fixtures").joinpath("appointment.json").read_text(encoding="utf8")
     calendar = "/api/runtime/appointments"
     with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {

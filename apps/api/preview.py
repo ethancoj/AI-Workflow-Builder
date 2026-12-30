@@ -72,7 +72,12 @@ def static(asset: str):
 
 if __name__ == "__main__":
     import uvicorn
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     from dotenv import dotenv_values
+    try:
+        ZoneInfo("Asia/Kuala_Lumpur")
+    except ZoneInfoNotFoundError as exc:
+        raise SystemExit("Missing Malaysia time zone data. Run python -m pip install -r requirements-appointments.txt in this environment.") from exc
     config = dotenv_values(Path(__file__).with_name(".env"), interpolate=False)
     for key in ("OPENAI_API_KEY", "RUNTIME_LLM_MODEL", "APPOINTMENT_REPLY_PROVIDER", "APPOINTMENT_NLU_PROVIDER"):
         if config.get(key):

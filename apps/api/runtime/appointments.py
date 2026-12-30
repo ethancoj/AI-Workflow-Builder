@@ -287,14 +287,14 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
         answer = (f"{previous.service} in {previous.location} on {slot['date']} at {slot['start']} "
                   f"is held for {cfg.scheduling.softLockMinutes} minutes. Reply CONFIRM or RELEASE.")
         return answer, {"choices": choices, "context": state["context"]}, slot, "Temporary hold"
+    follow = followups.followup(message, state, previous, cfg, occupied, decision)
+    if follow:
+        return follow
     if decision.get("action") in {"move_request", "cancel_request"}:
         answer = ("Nak tukar masa atau batal? Hantar RESCHEDULE atau CANCEL bersama kod BK- anda. Belum ada perubahan."
                   if decision["language"] == "ms" else
                   "Move or cancel an existing visit? Send RESCHEDULE or CANCEL with your BK- reference. Nothing has changed.")
         return answer, state, None, "Booking reference requested"
-    follow = followups.followup(message, state, previous, cfg, occupied, decision)
-    if follow:
-        return follow
     message = followups.normalize_reply(message, previous)
     info = nlu.run_nlu(message, cfg, previous)
     temporal = nlu.parse_temporal(info["normalizedText"])

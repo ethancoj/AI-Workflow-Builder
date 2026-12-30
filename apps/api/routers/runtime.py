@@ -66,7 +66,9 @@ async def test_message(
 ) -> dict:
     flow = _json_field(flow_json, "flow_json")
     state = _json_field(state_json, "state_json")
-    text = text[:MAX_TEXT_CHARS]
+    # Truncation can turn "confirm ... don't" into an affirmative command.
+    if len(text) > MAX_TEXT_CHARS:
+        raise HTTPException(status_code=413, detail=f"Please shorten your message to {MAX_TEXT_CHARS} characters.")
 
     image_bytes = image_type = None
     if image is not None:
