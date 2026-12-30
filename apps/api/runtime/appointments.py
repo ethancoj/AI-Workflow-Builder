@@ -12,6 +12,7 @@ from . import dialogue
 from . import cloud_nlu
 from . import followups
 from . import revisions
+from . import conversation
 from . import handoff
 from . import date_order
 from .catalogue import compile_names
@@ -90,6 +91,10 @@ def turn(merchant, flow, node, ticket, message, reply_plan=None, facts=None):
             decision, source = {}, "handoff"
         elif shortcut or (snapshot.get("awaitingRevision") and re.fullmatch(r"[1-3]", command)):
             decision, source = {}, "calendar"
+        elif recall := conversation.recall(command):
+            decision, source = {"recall": recall}, "search memory"
+        elif questions := conversation.questions(message):
+            decision, source = {"questions": questions}, "merchant facts"
         elif edit := revisions.edit(followups.clean(message), snapshot, cfg):
             decision, source = {"edit": edit, "language": snapshot.get("language", "en")}, "request context"
         elif direct_area:
@@ -115,6 +120,13 @@ def turn(merchant, flow, node, ticket, message, reply_plan=None, facts=None):
             if row[1]:
                 slot = json.loads(row[1])
                 action = followups.held_action(message)
+                questions = conversation.questions(message)
+                if questions and not questions[1]:
+                    viewed = state.get("alternative") or state
+                    info = conversation.answer_questions(message, questions[0], viewed, cfg, held=True)
+                    hint = "KEEP or choose another option." if state.get("alternative") else "Reply CONFIRM or RELEASE."
+                    return (f"{info}\nYour original time {slot['date']} at {slot['start']} is still held. {hint}",
+                            ticket, "Merchant questions during hold")
                 if action != "release" and (state.get("alternative") or
                         (number is None and revisions.wants_alternative(message, state, cfg))):
                     return review_alternative(db, merchant, ticket, state, slot, cfg, message,
@@ -153,6 +165,7 @@ def turn(merchant, flow, node, ticket, message, reply_plan=None, facts=None):
             "SELECT slot FROM chats WHERE merchant=? AND slot IS NOT NULL", (merchant,))]
         answer, new_state, slot, note = respond(cfg, message, state, occupied, decision, reply_plan)
         if not slot:
+            conversation.remember(state, new_state)
             new_state["recent"] = (state.get("recent", []) + [[message[:240], answer[:240]]])[-2:]
         new_state["language"] = decision.get("language") or state.get("language", "en")
         note += " | " + source + (" suggestion: " + decision["action"] if decision.get("action") else "")
@@ -222,6 +235,20 @@ def review_alternative(db, merchant, ticket, state, slot, cfg, message, minutes)
 
 
 def respond(cfg, message, state, occupied, decision, reply_plan=None):
+    if decision.get("recall"):
+        return conversation.history_reply(decision["recall"], state, cfg, occupied)
+    if decision.get("questions"):
+        topics, search = decision["questions"]
+        if search:
+            ms = bool(re.search(r"\b(?:nak|boleh|tempah|esok|pagi|petang)\b", search))
+            answer, updated, slot, note = respond(cfg, search, state, occupied, {"language": "ms" if ms else "en"})
+            if slot:
+                return "Nothing is held. Please choose a time in a separate message.", state, None, "Clarify selection"
+            facts = conversation.answer_questions(message, topics, updated, cfg, held=True)
+            return facts + "\n" + answer, updated, slot, note + " with questions"
+        updated = conversation.question_context(message, state, cfg)
+        facts = conversation.answer_questions(message, topics, updated, cfg)
+        return facts, dict(updated, answeredQuestions=True), None, "Merchant questions"
     pair = state.get("dateChoices")
     if pair:
         key = followups.clean(message)
