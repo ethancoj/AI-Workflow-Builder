@@ -158,7 +158,9 @@ def interpret_offer(text, state, previous, cfg, occupied, decision):
             {"reschedule_appointment", "cancel_appointment", "service_complaint"}
             or info["enquiryTopic"] in {"coverage", "hours", "services", "human"}):
         return None
-    if re.search(r"\b(?:before lunch|sebelum lunch|sebelum makan tengah hari)\b", text):
+    if info["enquiryTopic"] == "duration":
+        action = "duration"
+    elif re.search(r"\b(?:before lunch|sebelum lunch|sebelum makan tengah hari)\b", text):
         action = "morning"
     elif re.search(r"\b(?:too early|awal sangat|terlalu awal|push (?:it |that |the visit )?back|lambat skit)\b", text):
         action = "later"

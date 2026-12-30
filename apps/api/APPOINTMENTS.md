@@ -20,7 +20,15 @@ With the team's normal login and API configured, open the builder template dropd
 1. In apps/web with Node 24, run `npm ci`, `npm ci --prefix preview` and `npm run build --prefix preview`. The last command builds the preview only. Rebuild after changing web sources.
 2. Activate a Python 3.12 virtual environment in apps/api. Install dependencies with `python -m pip install -r requirements.txt -r requirements-appointments.txt -r requirements-dev.txt`.
 3. Run `python -m tests.smoke_preview`. This starts a temporary loopback server, checks the bundled assets, exchanges HTTP messages, restarts the server and checks the merchant calendar. It uses an isolated SQLite database, no API key and a fixed date of 12 November 2026. It does not drive a browser or test production login.
-4. Run `python preview.py` to try the preview at http://127.0.0.1:18090/. A clean environment uses rules. Set APPOINTMENT_REPLY_PROVIDER=rules in the shell to override an existing cloud setting. Use synthetic messages only. The standalone session is local and shared across tabs.
+4. Run `python preview.py` to try the preview at http://127.0.0.1:18090/. A clean environment uses rules. Set both APPOINTMENT_NLU_PROVIDER=rules and APPOINTMENT_REPLY_PROVIDER=rules in the shell to override existing cloud settings. Use synthetic messages only. The standalone session is local and shared across tabs.
+
+### Optional GPT intent classification
+
+Set `APPOINTMENT_NLU_PROVIDER=openai` and a private `OPENAI_API_KEY` in apps/api/.env and restart. This enables GPT-4o-mini inside the appointment node for unclear enquiries. The normal workflow chat is configured separately. At most one classification request is made per appointment turn. This mode disables the optional appointment paraphrase call. Explicit choices, holds and confirmations stay local. A trace suggestion identifies the model's proposal, which can differ from the final action.
+
+The provider receives the current message (up to 240 characters), prior intent, names of populated fields and whether options were shown. No structured customer history, booking details or merchant records are attached. Common contact patterns are skipped but filtering is incomplete. Use fictional test messages only. Missing credentials, invalid responses and transport errors fall back to local logic. The backend owns merchant facts, time calculations and reservation changes.
+
+Run `python -m pytest tests/test_cloud_nlu.py -q` offline. These synthetic regressions stub model responses and check the resulting customer-visible behaviour. They do not measure model accuracy.
 
 ### Appointment demonstration
 

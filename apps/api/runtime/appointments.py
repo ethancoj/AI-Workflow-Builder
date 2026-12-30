@@ -9,6 +9,7 @@ from datetime import date
 
 from . import rojak as nlu
 from . import dialogue
+from . import cloud_nlu
 from . import followups
 from . import handoff
 from . import date_order
@@ -188,6 +189,11 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
         answer = (f"{previous.service} in {previous.location} on {slot['date']} at {slot['start']} "
                   f"is held for {cfg.scheduling.softLockMinutes} minutes. Reply CONFIRM or RELEASE.")
         return answer, {"choices": choices, "context": state["context"]}, slot, "Temporary hold"
+    if decision.get("action") in {"move_request", "cancel_request"}:
+        answer = ("Nak tukar masa atau batal? Hantar RESCHEDULE atau CANCEL bersama kod BK- anda. Belum ada perubahan."
+                  if decision["language"] == "ms" else
+                  "Move or cancel an existing visit? Send RESCHEDULE or CANCEL with your BK- reference. Nothing has changed.")
+        return answer, state, None, "Booking reference requested"
     follow = followups.followup(message, state, previous, cfg, occupied, decision)
     if follow:
         return follow
@@ -203,6 +209,9 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
         temporal.update(preferredTime=previous.preferredTime, preferredWindow=previous.preferredWindow)
     if previous and temporal["raw"] == "unspecified" and "ambiguous time" in temporal["ambiguityFlags"]:
         temporal = nlu.parse_temporal(info["normalizedText"], previous.preferredWindow)
+    # Resolve a new question before a pending booking can inherit the old intent.
+    if cloud_nlu.enabled() and decision.get("action") in {"price", "hours", "duration", "coverage", "services", "human"}:
+        dialogue.refine(info, previous, cfg, decision)
     nlu.apply_conversation_context(info, temporal, previous, cfg)
     area_answer = previous and previous.service and nlu.is_location_only_followup(
         info["normalizedText"], info["location"], cfg)
@@ -244,7 +253,7 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
                   or nlu.build_reply(cfg,info,schedule,previous))
         # Questions between turns must not consume the previously offered times.
         if previous and (info["intent"] == "request_quote" or
-                         info.get("enquiryTopic") in {"hours","duration","services","thanks","coverage","greeting","facilities","offering"}):
+                         info.get("enquiryTopic") in {"hours","duration","services","thanks","coverage","greeting","facilities","offering","human"}):
             ctx = state.get("context")
             selectable = state.get("choices", [])
             if selectable and info["intent"] == "request_quote":
@@ -256,7 +265,7 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
             if state.get("choices") and not re.search(r"\b(?:no|tak|jangan|not|wrong|bukan|cancel|instead)\b",message.lower()):
                 answer = "I didn't catch that. Reply 'slot tadi' to see the options again or give me another date."
                 selectable = state["choices"]
-    if reply_plan is not None and not selectable:
+    if reply_plan is not None and not selectable and not cloud_nlu.enabled():
         from .reply_bridge import make_plan
         reply_plan.update(make_plan(cfg, info, decision, status, missing, previous, temporal))
     note = " · ".join(filter(None,[info["intent"],info["service"],info["location"],info["urgency"],status]))

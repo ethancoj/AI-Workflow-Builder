@@ -502,6 +502,10 @@ def detect_intent(text: str) -> tuple[str, str]:
 
 def detect_enquiry_topic(text: str) -> str | None:
     """High-precision fallback for common FAQ wording; do not infer merchant facts."""
+    if re.search(r"\b(?:sempat|can (?:you|u|we|it))\b.{0,20}\b(?:settle|siap|finish|done|habis)\b.{0,22}\b(?:break|rehat|within|minutes?|minit|jam)\b", text):
+        return "duration"
+    if re.search(r"\b(?:korang|korg|kedai ni|sini) (?:boleh )?(?:buat|offer) apa\b", text):
+        return "services"
     if re.search(r"\b(?:how much time|(?:jam|minit|hours?|minutes?)\s+(?:cukup|enough))\b", text):
         return "duration"
     if re.search(r"\b(?:start pukul|paling awal|earliest opening|what time do you start|korang kerja tak)\b", text):

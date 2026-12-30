@@ -74,7 +74,7 @@ if __name__ == "__main__":
     import uvicorn
     from dotenv import dotenv_values
     config = dotenv_values(Path(__file__).with_name(".env"), interpolate=False)
-    for key in ("OPENAI_API_KEY", "RUNTIME_LLM_MODEL", "APPOINTMENT_REPLY_PROVIDER"):
+    for key in ("OPENAI_API_KEY", "RUNTIME_LLM_MODEL", "APPOINTMENT_REPLY_PROVIDER", "APPOINTMENT_NLU_PROVIDER"):
         if config.get(key):
             os.environ.setdefault(key, config[key])
     os.environ.setdefault("APPOINTMENT_REPLY_PROVIDER", "local" if os.getenv("APPOINTMENT_LLM_PORT") else "rules")
