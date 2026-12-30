@@ -115,6 +115,10 @@ def turn(merchant, flow, node, ticket, message, reply_plan=None, facts=None):
             if row[1]:
                 slot = json.loads(row[1])
                 action = followups.held_action(message)
+                if action != "release" and (state.get("alternative") or
+                        (number is None and revisions.wants_alternative(message, state, cfg))):
+                    return review_alternative(db, merchant, ticket, state, slot, cfg, message,
+                                              max(1, int((row[2]-now+59)//60)))
                 if action == "confirm":
                     from .booking_management import register, past
                     if past(slot):
@@ -157,6 +161,64 @@ def turn(merchant, flow, node, ticket, message, reply_plan=None, facts=None):
         db.execute("INSERT INTO chats VALUES(?,?,?,?,?,?,0)", (
             merchant,token,revision,json.dumps(new_state),expiry,json.dumps(slot) if slot else None))
         return answer, token, note
+
+
+def review_alternative(db, merchant, ticket, state, slot, cfg, message, minutes):
+    """One transaction, one hold. Exploring another time never extends its expiry."""
+    current = f"{slot['service']} in {slot['area']} on {slot['date']} at {slot['start']}"
+    prefix = f"{current} is held for about {minutes} more minutes."
+    key = followups.clean(message)
+    draft = state.get("alternative")
+    if draft and key in {"keep", "keep original", "stick with original", "kekal", "asal", "yang asal"}:
+        del state["alternative"]
+        answer = prefix + " Reply CONFIRM or RELEASE."
+        note = "Original hold retained"
+    elif draft and followups.held_action(message) == "confirm":
+        return (prefix + " No change confirmed. Choose a new option or reply KEEP before confirming the original.",
+                ticket, "Clarify which hold")
+    else:
+        others = [json.loads(r[0]) for r in db.execute(
+            "SELECT slot FROM chats WHERE merchant=? AND ticket<>? AND slot IS NOT NULL", (merchant, ticket))]
+        if not draft:
+            draft = {"context": dict(state["context"]), "choices": []}
+        if draft.get("context") and re.search(r"\b(?:same time|masa sama|waktu sama)\b", key):
+            # A selected 09:30 is more precise than the original 'morning' search.
+            draft["context"].update(preferredTime=slot["start"], preferredWindow="anytime")
+        options = draft.get("choices", [])
+        index = followups.selection(message, len(options)) if options else None
+        if index is not None:
+            message = f"book {index}"
+        edit = None if draft.get("dateChoices") else revisions.edit(key, draft, cfg)
+        decision = {"edit": edit, "language": state.get("language", "en")}
+        result, updated, replacement, detail = respond(cfg, message, draft, others, decision)
+        if replacement:
+            state, slot = updated, replacement
+            answer = (f"Changed. {slot['service']} in {slot['area']} on {slot['date']} at {slot['start']} "
+                      f"is held for about {minutes} more minutes. Reply CONFIRM or RELEASE.")
+            note = "Replaced temporary hold"
+        else:
+            state["alternative"] = updated or {"context": draft.get("context"), "choices": []}
+            if updated.get("choices") and (detail == "Conflict" or "slot_suggested" in detail
+                                           or detail in {"Repeated options", "More options", "Option question"}
+                                           or detail.startswith("Time preference")):
+                ctx = updated["context"]
+                lines = [f"Alternatives for {ctx['service']} in {ctx['location']} on {ctx['date']}:"]
+                lines.extend(f"{i}. {s['start']}-{s['end']}" for i, s in enumerate(updated["choices"], 1))
+                result = "\n".join(lines) + "\nReply with a number to switch."
+            elif detail == "Conflict":
+                result = "That alternative is no longer available. Try another time."
+            elif detail == "Request recap":
+                result = result.removesuffix(" Nothing is reserved yet.")
+            elif detail == "Visit duration":
+                result = result.split(". ")[0] + "."
+            elif detail == "Price question":
+                result = "The shop needs to confirm pricing. No change has been made."
+            answer = f"{prefix}\n{result}\nKEEP retains the original. RELEASE gives it up."
+            note = "Review alternative | " + detail
+    fresh = secrets.token_urlsafe(24)
+    db.execute("UPDATE chats SET state=?,slot=?,ticket=? WHERE ticket=?",
+               (json.dumps(state), json.dumps(slot), fresh, ticket))
+    return answer, fresh, note
 
 
 def respond(cfg, message, state, occupied, decision, reply_plan=None):

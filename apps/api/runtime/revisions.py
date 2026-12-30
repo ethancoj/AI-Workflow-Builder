@@ -16,6 +16,19 @@ FIELD = {
 }
 
 
+def wants_alternative(message, state, cfg):
+    from .followups import clean
+    text = clean(message).rstrip("?")
+    if re.search(r"\b(?:confirm|sahkan|release|cancel|batalkan|jangan|don't|do not)\b", text):
+        return False
+    correction = edit(text, state, cfg)
+    if correction and "answer" not in correction:
+        return True
+    if re.search(r"\b(?:tukar|change|switch|instead|alih|ganti|make it|i mean|move to|same time|masa sama|waktu sama)\b", text):
+        return not re.search(r"\b(?:tak nak|no change|not changing|fee|charge|policy)\b", text)
+    return bool(re.fullmatch(fr"(?:{DAY} )?{TIME}(?: boleh| can)?|{DAY}(?: boleh| can)?", text))
+
+
 def edit(text, state, cfg):
     ctx = state.get("context") or {}
     if ctx.get("intent") not in {"book_appointment", "check_availability"}:
