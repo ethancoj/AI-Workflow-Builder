@@ -33,7 +33,9 @@ With the fixed clock and sample Aircon Service template, try these turns in orde
 | 1 | A temporary hold blocks the selected time. |
 | confirm | A confirmed appointment appears in the merchant calendar. Keep the booking code private. |
 
-Dates use D/M or D/M/YYYY. A missing year rolls forward if that day and month have passed. For clarity, use four digits when supplying a year. "Next weekend" selects Saturday of the following calendar week. This is a single-day interpretation. Broad windows guide suggestions. Explicit times are checked against opening hours, duration and existing commitments. Contradictory times require clarification.
+When a slash date has two possible readings, the assistant asks which one the customer means before looking up slots. For example, 12/11 can mean 12 November or 11 December. Both options show the year. Reply with a month name, a short form such as Nov or Dis, or an ISO date. Selecting a date never places a hold. If only one reading is valid, the calendar uses it. Without a year each option rolls forward independently to its next occurrence. Use four digits when supplying a year.
+
+"Next weekend" selects Saturday of the following calendar week. This is a single-day interpretation. Broad windows guide suggestions. Explicit times are checked against opening hours, duration and existing commitments. Contradictory times require clarification.
 
 ### Optional local model
 

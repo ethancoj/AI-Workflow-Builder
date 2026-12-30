@@ -12,7 +12,7 @@ from tests.test_management import manage, book
     ("esok pukul 2 setengah petang", "2026-11-13", "14:30"),
     ("13/11/2026 3pm", "2026-11-13", "15:00"),
     ("13/11 pagi", "2026-11-13", None),
-    ("2/1 10am", "2027-01-02", "10:00"),
+    ("13/1 10am", "2027-01-13", "10:00"),
     ("next weekend", "2026-11-21", None),
     ("hujung minggu depan", "2026-11-21", None),
     ("this weekend", "2026-11-14", None),

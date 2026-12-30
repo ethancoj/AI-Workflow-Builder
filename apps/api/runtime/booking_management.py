@@ -9,7 +9,7 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from . import handoff, rojak, followups
+from . import handoff, rojak, followups, date_order
 from .engine import WorkflowError
 
 REFERENCE = re.compile(r"\bBK-[A-Z0-9]{16}\b", re.I)
@@ -170,6 +170,14 @@ def requested_time(text, previous=None):
     # Keep only structured fields while waiting for a private code.
     previous = previous or {}
     current = rojak.parse_temporal(text)
+    if previous.get("dateChoices") and current["raw"] == "unspecified":
+        picked = date_order.selected(text, previous["dateChoices"])
+        if not picked:
+            return previous
+        resolved = dict(previous, raw=picked, anchorDate=picked)
+        resolved.pop("dateChoices")
+        resolved["ambiguityFlags"] = [f for f in previous["ambiguityFlags"] if f != "ambiguous date order"]
+        return resolved
     if current["raw"] == "unspecified" and previous:
         current = rojak.parse_temporal(text, previous.get("preferredWindow","anytime"))
         if not current["preferredTime"] and current["preferredWindow"] == "anytime" and current["ambiguityFlags"] == ["no explicit date"]:
@@ -293,6 +301,13 @@ def customer(merchant, text, token):
             temporal = rojak.parse_temporal(text,session.get("window","anytime"))
         if same and not temporal["preferredTime"]:
             temporal["preferredTime"] = item["start"]
+        if temporal.get("dateChoices"):
+            session.update(requested=temporal, choices=[])
+            if re.search(r"\b(tukar|ubah|pinda|nak|petang|pagi|pukul)\b", clean):
+                session["ms"] = True
+            ms = session.get("ms", False)
+            notice = "Tempahan asal masih kekal." if ms else "Your original booking is unchanged."
+            return wait(date_order.prompt(temporal["dateChoices"], ms) + "\n" + notice)
         if temporal["raw"] == "unspecified" and (temporal["preferredTime"] or temporal["preferredWindow"] != "anytime"):
             temporal["anchorDate"] = session.get("day",item["date"])
             temporal["ambiguityFlags"] = [f for f in temporal["ambiguityFlags"] if f != "no explicit date"]

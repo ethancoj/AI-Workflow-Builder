@@ -11,6 +11,7 @@ from . import rojak as nlu
 from . import dialogue
 from . import followups
 from . import handoff
+from . import date_order
 from .catalogue import compile_names
 from .engine import WorkflowError
 
@@ -51,7 +52,11 @@ def turn(merchant, flow, node, ticket, message, reply_plan=None, facts=None):
     path = handoff.path()
     seed = {}
     if facts and not ticket:
-        seed = {"context": nlu.ConversationContext(intent="check_availability", **facts).model_dump()}
+        facts = dict(facts)
+        if "dateChoices" in facts:
+            seed["dateChoices"] = facts.pop("dateChoices")
+            seed["dateNeedsTime"] = facts.pop("dateNeedsTime", False)
+        seed["context"] = nlu.ConversationContext(intent="check_availability", **facts).model_dump()
         if message.strip().casefold().rstrip("!.") in {"yes","ya","ok","can","boleh","sure","nak","yes please","check","book"}:
             message = "check availability"
     with closing(sqlite3.connect(path, timeout=5)) as db, db:
@@ -77,7 +82,9 @@ def turn(merchant, flow, node, ticket, message, reply_plan=None, facts=None):
         shortcut = re.fullmatch(r"(?:book|tempah)\s+(?:option\s*)?[0-9]{1,2}|held|confirm|release|sahkan|lepaskan", command)
         direct_area = bool((snapshot.get("context") or {}).get("service")) and nlu.is_location_only_followup(
             command, nlu.best_match(command, cfg.nlu.locations, cfg.nlu.locationAliases), cfg)
-        if seed and command == "check availability":
+        if snapshot.get("dateChoices") or date_order.NUMERIC.search(command):
+            decision, source = {"language": snapshot.get("language", "en")}, "date parser"
+        elif seed and command == "check availability":
             decision, source = {}, "handoff"
         elif shortcut:
             decision, source = {}, "calendar"
@@ -149,6 +156,16 @@ def turn(merchant, flow, node, ticket, message, reply_plan=None, facts=None):
 
 
 def respond(cfg, message, state, occupied, decision, reply_plan=None):
+    pair = state.get("dateChoices")
+    if pair:
+        key = followups.clean(message)
+        if key in {"reset", "start over", "mula semula", "cancel", "tak jadi", "stop"}:
+            return "No time reserved. Let's start fresh.", {}, None, "Context reset"
+        picked = date_order.selected(message, pair)
+        if picked:
+            message = picked
+        elif nlu.parse_temporal(message)["raw"] == "unspecified":
+            return date_order.prompt(pair, state.get("language") == "ms"), state, None, "Awaiting date order"
     if not state and message.strip().casefold().rstrip("!.") in {"yes", "ya", "boleh", "ok", "sure", "nak"}:
         message = "nak book"
     previous = nlu.ConversationContext(**state["context"]) if state.get("context") else None
@@ -177,6 +194,11 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
     message = followups.normalize_reply(message, previous)
     info = nlu.run_nlu(message, cfg, previous)
     temporal = nlu.parse_temporal(info["normalizedText"])
+    if (date_order.NUMERIC.fullmatch(message.strip().rstrip("?.!"))
+            and info["intent"] == "general_enquiry" and not previous):
+        info.update(intent="check_availability", missingFields=["service", "location"])
+    if pair and picked and state.get("dateNeedsTime"):
+        temporal["ambiguityFlags"].append("ambiguous time")
     if previous and re.search(r"\b(same time|masa sama|waktu sama)\b", message) and not temporal["preferredTime"] and temporal["preferredWindow"] == "anytime":
         temporal.update(preferredTime=previous.preferredTime, preferredWindow=previous.preferredWindow)
     if previous and temporal["raw"] == "unspecified" and "ambiguous time" in temporal["ambiguityFlags"]:
@@ -197,6 +219,13 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
               "slot_suggested" if slots else "no_available_slot")
     schedule = dict(status=status, temporal=temporal, suggestedSlots=slots, missingDetails=missing, softLock=None)
     ctx = nlu.next_context(info, temporal, previous, active)
+    if active and temporal.get("dateChoices"):
+        ms = decision.get("language") == "ms" or bool(re.search(r"\b(nak|kul|ptg|pukul|petang|pagi|dekat)\b", message.lower()))
+        decision["language"] = "ms" if ms else "en"
+        pair = temporal["dateChoices"]
+        pending = {"context": ctx, "choices": [], "dateChoices": pair,
+                   "dateNeedsTime": any("time" in f for f in flags)}
+        return date_order.prompt(pair, ms), pending, None, "Awaiting date order"
     if active and missing == ["date"] and temporal["preferredTime"] and flags == ["no explicit date"]:
         # Acknowledge the exact preference without passing it through a language model.
         service, area, clock = info["service"], info["location"], temporal["preferredTime"]

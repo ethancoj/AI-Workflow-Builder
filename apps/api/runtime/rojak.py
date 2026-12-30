@@ -258,16 +258,16 @@ def parse_temporal(text: str, prior_window: str = "anytime") -> dict[str, Any]:
     }
 
     date_matches: list[tuple[date, str]] = []
-    # Malaysian numeric dates are day/month. Without a year, use the next occurrence.
-    for numeric in re.finditer(r"(?<![\d/])\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b(?!/)", text):
-        day, month, year = numeric.groups()
-        try:
-            if year and (len(year) != 4 or not year.startswith("20")):
-                raise ValueError
-            target_year = int(year) if year else anchor.year + ((int(month), int(day)) < (anchor.month, anchor.day))
-            date_matches.append((date(target_year, int(month), int(day)), numeric[0]))
-        except ValueError:
+    from . import date_order
+    alternatives = []
+    for numeric in date_order.NUMERIC.finditer(text):
+        possible = date_order.candidates(numeric, anchor)
+        if not possible:
             ambiguity_flags.append("invalid date")
+        elif len(possible) == 1:
+            date_matches.append((possible[0], numeric[0]))
+        else:
+            alternatives.append((numeric[0], [d.isoformat() for d in possible]))
     for explicit_date in re.finditer(r"\b20\d{2}-\d{2}-\d{2}\b", text):
         raw = explicit_date.group(0)
         try:
@@ -296,10 +296,15 @@ def parse_temporal(text: str, prior_window: str = "anytime") -> dict[str, Any]:
             target_day = anchor + timedelta(days=days_until or 7)
         date_matches.append((target_day, matched_name))
 
+    pair = None
     if "invalid date" in ambiguity_flags:
         target = anchor
         raw = "invalid"
-    elif len({value for value, _ in date_matches}) > 1:
+    elif len(alternatives) == 1 and not date_matches:
+        raw, pair = alternatives[0]
+        target = None
+        ambiguity_flags.append("ambiguous date order")
+    elif alternatives or len({value for value, _ in date_matches}) > 1:
         target = anchor
         raw = "conflicting"
         ambiguity_flags.append("conflicting dates")
@@ -312,7 +317,8 @@ def parse_temporal(text: str, prior_window: str = "anytime") -> dict[str, Any]:
 
     return {
         "raw": raw,
-        "anchorDate": target.isoformat(),
+        "anchorDate": target.isoformat() if target else None,
+        **({"dateChoices": pair} if pair else {}),
         "preferredWindow": preferred_window,
         "preferredTime": preferred_time,
         "ambiguityFlags": list(dict.fromkeys(ambiguity_flags)),
@@ -769,7 +775,7 @@ def apply_conversation_context(
     carry_entities()
     used = nlu.get("contextUsed", [])
     if (not previous.date and not temporal["preferredTime"] and temporal["preferredWindow"] == "anytime"
-            and not set(temporal["ambiguityFlags"]) - {"no explicit date"}
+            and not set(temporal["ambiguityFlags"]) - {"no explicit date", "ambiguous date order"}
             and not re.search(r"\b(any ?time|bila bila|ikut awak)\b", text)):
         temporal.update(preferredTime=previous.preferredTime, preferredWindow=previous.preferredWindow)
     if nlu["intent"] == "general_enquiry" and previous.enquiryTopic != "existing_visit":

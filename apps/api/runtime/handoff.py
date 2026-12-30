@@ -63,11 +63,14 @@ def extract(cfg, text, prior, quoted_service):
         fields.pop("location", None)
     temporal = rojak.parse_temporal(text)
     if temporal["raw"] != "unspecified":
-        for key in ("date", "preferredWindow", "preferredTime"):
+        for key in ("date", "preferredWindow", "preferredTime", "dateChoices", "dateNeedsTime"):
             fields.pop(key, None)
+        if temporal.get("dateChoices"):
+            fields["dateChoices"] = temporal["dateChoices"]
+            fields["dateNeedsTime"] = any("time" in f for f in temporal["ambiguityFlags"])
         if not temporal["ambiguityFlags"]:
             fields["date"] = temporal["anchorDate"]
-    if not set(temporal["ambiguityFlags"]) - {"no explicit date"}:
+    if not set(temporal["ambiguityFlags"]) - {"no explicit date", "ambiguous date order"}:
         if temporal["preferredWindow"] != "anytime" or temporal.get("preferredTime"):
             fields.update(preferredWindow=temporal["preferredWindow"], preferredTime=temporal.get("preferredTime"))
     return fields
