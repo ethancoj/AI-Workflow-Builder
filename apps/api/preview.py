@@ -77,7 +77,6 @@ if __name__ == "__main__":
     for key in ("OPENAI_API_KEY", "RUNTIME_LLM_MODEL", "APPOINTMENT_REPLY_PROVIDER"):
         if config.get(key):
             os.environ.setdefault(key, config[key])
-    os.environ.setdefault("APPOINTMENT_REPLY_PROVIDER", "local")
-    os.environ["TEST_CALENDAR_DB"] = str(Path(__file__).with_name("test-calendar.sqlite3.v10"))
-    os.environ.setdefault("APPOINTMENT_LLM_PORT", "18085")
+    os.environ.setdefault("APPOINTMENT_REPLY_PROVIDER", "local" if os.getenv("APPOINTMENT_LLM_PORT") else "rules")
+    os.environ.setdefault("TEST_CALENDAR_DB", str(Path(__file__).with_name("test-calendar.sqlite3.v10")))
     uvicorn.run(app, host="127.0.0.1", port=18090)

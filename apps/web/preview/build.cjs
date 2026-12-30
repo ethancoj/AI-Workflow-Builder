@@ -1,7 +1,7 @@
 // Run from apps/web. Only the local bundle substitutes the session transport.
 const fs = require('node:fs')
 const path = require('node:path')
-const esbuild = require(fs.existsSync('node_modules/esbuild') ? 'esbuild' : '../../../../frontend/node_modules/esbuild')
+const esbuild = require('esbuild')
 async function build() {
   const source = path.resolve('src/app/globals.css')
   const css = await require('postcss')([require('@tailwindcss/postcss')({base:process.cwd()})])

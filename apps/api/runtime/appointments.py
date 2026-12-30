@@ -89,7 +89,7 @@ def turn(merchant, flow, node, ticket, message, reply_plan=None, facts=None):
             decision, source = dialogue.plan(message, cfg, snapshot)
         if snapshot.get("language") and (command in {"ok", "yes", "ya", "pj", "no", "yup"} or
                 command in [x.casefold() for x in cfg.nlu.locations + cfg.nlu.services] or
-                re.fullmatch(r"\d{4}-\d{2}-\d{2}", command)):
+                re.fullmatch(r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}(?:/\d{4})?", command)):
             decision = dict(decision, language=snapshot["language"])
         db.execute("BEGIN IMMEDIATE")
         now = time.time()
@@ -197,6 +197,16 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
               "slot_suggested" if slots else "no_available_slot")
     schedule = dict(status=status, temporal=temporal, suggestedSlots=slots, missingDetails=missing, softLock=None)
     ctx = nlu.next_context(info, temporal, previous, active)
+    if active and missing == ["date"] and temporal["preferredTime"] and flags == ["no explicit date"]:
+        # Acknowledge the exact preference without passing it through a language model.
+        service, area, clock = info["service"], info["location"], temporal["preferredTime"]
+        ms = decision.get("language") == "ms" or re.search(r"\b(nak|kul|ptg|pukul|petang|pagi)\b", message.lower())
+        question = (f"Untuk {service} di {area} pukul {clock}, hari apa yang sesuai?" if ms else
+                    f"Which day should I check for {service} in {area} at {clock}?")
+        if ms:
+            decision["language"] = "ms"
+        note = " · ".join([info["intent"], service, area, info["urgency"], status])
+        return question, {"context": ctx, "choices": []}, None, note
     selectable = slots if info["intent"] in {"book_appointment","check_availability"} else []
     if selectable:
         answer = followups.menu(nlu.ConversationContext(**ctx), slots, decision.get("language") == "ms")

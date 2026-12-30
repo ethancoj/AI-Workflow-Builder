@@ -1,4 +1,4 @@
-# Appointment integration at 38136dc
+# Appointment integration
 
 This local branch adds a terminal Appointment node to the team's builder and POST /api/runtime/test. Existing workflows retain their original nodes. No production calendar or WhatsApp delivery is enabled.
 
@@ -14,6 +14,28 @@ With the team's normal login and API configured, open the builder template dropd
 4. **Photo quote + appointment** requires a configured pricing rubric and the team's vision service. A successful quote waits for the next message. An escalated photo ends the flow for human review. Configure services to match the rubric. The customer still selects the service.
 
 ## Local dialogue preview
+
+### Standalone setup for a clean checkout
+
+1. In apps/web with Node 24, run `npm ci`, `npm ci --prefix preview` and `npm run build --prefix preview`. The last command builds the preview only. Rebuild after changing web sources.
+2. Activate a Python 3.12 virtual environment in apps/api. Install dependencies with `python -m pip install -r requirements.txt -r requirements-appointments.txt -r requirements-dev.txt`.
+3. Run `python -m tests.smoke_preview`. This starts a temporary loopback server, checks the bundled assets, exchanges HTTP messages, restarts the server and checks the merchant calendar. It uses an isolated SQLite database, no API key and a fixed date of 12 November 2026. It does not drive a browser or test production login.
+4. Run `python preview.py` to try the preview at http://127.0.0.1:18090/. A clean environment uses rules. Set APPOINTMENT_REPLY_PROVIDER=rules in the shell to override an existing cloud setting. Use synthetic messages only. The standalone session is local and shared across tabs.
+
+### Appointment demonstration
+
+With the fixed clock and sample Aircon Service template, try these turns in order.
+
+| Customer message | Expected state |
+| --- | --- |
+| nak book aircon service kat Petaling Jaya kul 3.30 ptg | The assistant remembers PJ and 15:30 and asks for a day. |
+| 13/11 | The calendar offers 15:30–17:00 on 13 November. Nothing is reserved. |
+| 1 | A temporary hold blocks the selected time. |
+| confirm | A confirmed appointment appears in the merchant calendar. Keep the booking code private. |
+
+Dates use D/M or D/M/YYYY. A missing year rolls forward if that day and month have passed. For clarity, use four digits when supplying a year. "Next weekend" selects Saturday of the following calendar week. This is a single-day interpretation. Broad windows guide suggestions. Explicit times are checked against opening hours, duration and existing commitments. Contradictory times require clarification.
+
+### Optional local model
 
 On this workstation run start-local-preview.cmd and open http://127.0.0.1:18090/. Choose Try AI handoff for a single AI Reply before Appointment. Rebuild changed preview sources by running node preview/build.cjs from apps/web with esbuild installed. The isolated preview serves the team's React Flow canvas, settings and Test Chat with a local session. It has no production login or photo routes. Its calendar file is test-calendar.sqlite3.v10. See DIALOGUE-HANDOFF.md for the optional GPT reply provider.
 

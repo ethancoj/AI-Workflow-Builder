@@ -175,18 +175,24 @@ def parse_temporal(text: str, prior_window: str = "anytime") -> dict[str, Any]:
     text = normalize(text)
     shorthand = {"tmr": "tomorrow", "tmrw": "tomorrow", "esuk": "esok", "esk": "esok",
                  "ptg": "petang", "mlm": "malam", "kul": "pukul", "pg": "pagi",
-                 "aft": "afternoon", "fri": "friday", "sat": "saturday", "sun": "sunday"}
+                 "aft": "afternoon", "fri": "friday", "sat": "saturday", "sun": "sunday",
+                 "mon": "monday", "tue": "tuesday", "tues": "tuesday", "wed": "wednesday",
+                 "thu": "thursday", "thur": "thursday", "thurs": "thursday"}
     text = re.sub(r"\b[a-z]+\b", lambda m: shorthand.get(m[0], m[0]), text)
     text = re.sub(r"\b(saturdays|sundays|mondays|tuesdays|wednesdays|thursdays|fridays)\b",
                   lambda m: m[0][:-1], text)
-    text = re.sub(r"(?<![:.\d-])\b(\d{1,2})\s+(pagi|petang|malam)\b",
+    # Only interpret decimals as clocks with an explicit time cue (not a price).
+    text = re.sub(r"\b(pukul|jam|at) (\d{1,2})\.(\d{2})\b", r"\1 \2:\3", text)
+    text = re.sub(r"\b(\d{1,2})\.(\d{2})(?=\s*(?:am|pm|pagi|petang|malam)\b)", r"\1:\2", text)
+    text = re.sub(r"\b(\d{1,2})\s+setengah(?= (?:pagi|petang|malam)\b)", r"\1:30", text)
+    text = re.sub(r"(?<![:./\d-])\b(\d{1,2})\s+(pagi|petang|malam)\b",
                   lambda m: "pukul " + m[0], text)
     text = re.sub(r"\b(?:jam|pukul) pukul\b", "pukul", text)
     replacement = re.search(r"\b(?:any opening|change (?:it )?to|tukar ke|make it)\b", text)
     if replacement and re.search(r"\b(?:typo|silap|wrong|instead)\b", text):
         text = text[replacement.start():]
     preferred_window = "anytime"
-    if any(token in text for token in ["malam", "tonight", "evening"]):
+    if re.search(r"\b(malam|tonight|evening)\b", text):
         preferred_window = "evening"
     elif any(token in text for token in ["petang", "afternoon", "after lunch", "lepas lunch", "selepas makan tengah hari", "tengah hari"]):
         preferred_window = "afternoon"
@@ -212,16 +218,19 @@ def parse_temporal(text: str, prior_window: str = "anytime") -> dict[str, Any]:
         if meridiem:
             meridiem_seen = True
             hour = hour % 12 + (12 if meridiem == "pm" else 0)
-        elif bare_hour and hour <= 12:
+        elif 1 <= hour <= 12 and (bare_hour or preferred_window != "anytime" or prior_window != "anytime"):
             if preferred_window == "anytime" and prior_window in {"morning", "afternoon", "evening"}:
                 preferred_window = prior_window
-            if preferred_window == "afternoon" and hour < 12:
+            if preferred_window in {"afternoon", "evening"} and hour < 12:
                 hour += 12
-            elif preferred_window == "evening" and hour < 12:
-                hour += 12
-            elif preferred_window != "morning":
+            elif preferred_window == "anytime":
                 ambiguity_flags.append("ambiguous time")
                 continue
+        if ((preferred_window == "morning" and hour >= 12)
+                or (preferred_window == "afternoon" and not 12 <= hour < 19)
+                or (preferred_window == "evening" and hour < 18)):
+            ambiguity_flags.append("conflicting times")
+            continue
         time_matches.append(f"{hour:02d}:{minute:02d}")
     if len(set(time_matches)) > 1:
         ambiguity_flags.append("conflicting times")
@@ -249,6 +258,16 @@ def parse_temporal(text: str, prior_window: str = "anytime") -> dict[str, Any]:
     }
 
     date_matches: list[tuple[date, str]] = []
+    # Malaysian numeric dates are day/month. Without a year, use the next occurrence.
+    for numeric in re.finditer(r"(?<![\d/])\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b(?!/)", text):
+        day, month, year = numeric.groups()
+        try:
+            if year and (len(year) != 4 or not year.startswith("20")):
+                raise ValueError
+            target_year = int(year) if year else anchor.year + ((int(month), int(day)) < (anchor.month, anchor.day))
+            date_matches.append((date(target_year, int(month), int(day)), numeric[0]))
+        except ValueError:
+            ambiguity_flags.append("invalid date")
     for explicit_date in re.finditer(r"\b20\d{2}-\d{2}-\d{2}\b", text):
         raw = explicit_date.group(0)
         try:
@@ -261,9 +280,10 @@ def parse_temporal(text: str, prior_window: str = "anytime") -> dict[str, Any]:
         date_matches.append((anchor + timedelta(days=1), "esok / tomorrow"))
     if re.search(r"\b(?:hari ni|hari ini|today|tonight|malam ni)\b", text):
         date_matches.append((anchor, "today"))
-    if re.search(r"\bweekend\b", text):
-        days_until_sat = (5 - anchor.weekday()) % 7
-        date_matches.append((anchor + timedelta(days=days_until_sat), "this weekend"))
+    if re.search(r"\b(?:weekend|hujung minggu)\b", text):
+        later = re.search(r"\b(?:next weekend|hujung minggu depan)\b", text)
+        days_until_sat = 12 - anchor.weekday() if later else (5 - anchor.weekday()) % 7
+        date_matches.append((anchor + timedelta(days=days_until_sat), "next weekend" if later else "this weekend"))
     next_week = bool(re.search(r"\b(?:next week|minggu depan)\b", text))
     for match in re.finditer(r"\b(?:" + "|".join(weekday_names) + r")\b", text):
         matched_name = match.group(0)
@@ -351,12 +371,15 @@ def generate_slots(service: str, temporal: dict[str, Any], scheduling: Schedulin
             if next_half_hour.date() != target:
                 return []
             start_time = max(start_time, next_half_hour.time())
-    if temporal["preferredWindow"] == "morning":
+    # Exact times are checked against merchant hours, not broad suggestion windows.
+    window = "anytime" if temporal.get("preferredTime") else temporal["preferredWindow"]
+    if window == "morning":
         start_time = max(start_time, time(9, 0))
         end_time = min(end_time, time(12, 0))
-    elif temporal["preferredWindow"] == "afternoon":
+    elif window == "afternoon":
         start_time = max(start_time, time(13, 0))
-    elif temporal["preferredWindow"] == "evening":
+        end_time = min(end_time, time(18, 0))
+    elif window == "evening":
         start_time = max(start_time, time(18, 0))
         end_time = min(end_time, time(21, 0))
 
@@ -734,7 +757,7 @@ def apply_conversation_context(
         nlu["intent"] == "check_availability" and (declines_booking(text) or text == "check availability")
         or previous.enquiryTopic == "existing_visit" or nlu["service"] or nlu["location"] or temporal["raw"] != "unspecified"
         or re.search(r"\b(?:salah area|wrong area|wrong location)\b", text)
-        or "ambiguous time" in temporal["ambiguityFlags"]
+        or any("time" in flag for flag in temporal["ambiguityFlags"])
         or temporal["preferredWindow"] != "anytime" or temporal["preferredTime"]
     )
     if not relevant:
@@ -745,6 +768,10 @@ def apply_conversation_context(
         return
     carry_entities()
     used = nlu.get("contextUsed", [])
+    if (not previous.date and not temporal["preferredTime"] and temporal["preferredWindow"] == "anytime"
+            and not set(temporal["ambiguityFlags"]) - {"no explicit date"}
+            and not re.search(r"\b(any ?time|bila bila|ikut awak)\b", text)):
+        temporal.update(preferredTime=previous.preferredTime, preferredWindow=previous.preferredWindow)
     if nlu["intent"] == "general_enquiry" and previous.enquiryTopic != "existing_visit":
         nlu["intent"], nlu["enquiryTopic"] = previous.intent, None
         used.insert(0, "intent")
