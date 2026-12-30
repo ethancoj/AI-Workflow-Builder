@@ -14,7 +14,7 @@ def selection(text, count):
         r"(?:(?:i(?:'ll| will) take|i want|saya nak|nak|pilih|ambil|can take|take|book|tempah|tukar ke|change to|switch to) )?"
         r"(?:(?:the|yang|yg|slot|option|number|nombor|no\.?|ke)[ ]*)*"
         r"([0-9]{1,2}|first|second|third|1st|2nd|3rd|pertama|kedua|ketiga|last|terakhir|middle)"
-        r"(?: one| slot)?(?: can)?", clean(text))
+        r"(?: one| slot)?(?: can| instead)?", clean(text))
     if not match:
         return None
     word = match[1]

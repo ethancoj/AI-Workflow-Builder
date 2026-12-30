@@ -11,6 +11,7 @@ from . import rojak as nlu
 from . import dialogue
 from . import cloud_nlu
 from . import followups
+from . import revisions
 from . import handoff
 from . import date_order
 from .catalogue import compile_names
@@ -87,8 +88,10 @@ def turn(merchant, flow, node, ticket, message, reply_plan=None, facts=None):
             decision, source = {"language": snapshot.get("language", "en")}, "date parser"
         elif seed and command == "check availability":
             decision, source = {}, "handoff"
-        elif shortcut:
+        elif shortcut or (snapshot.get("awaitingRevision") and re.fullmatch(r"[1-3]", command)):
             decision, source = {}, "calendar"
+        elif edit := revisions.edit(followups.clean(message), snapshot, cfg):
+            decision, source = {"edit": edit, "language": snapshot.get("language", "en")}, "request context"
         elif direct_area:
             decision, source = {"language": snapshot.get("language", "en")}, "area parser"
         elif snapshot.get("context") and re.fullmatch(r"(?:esok|lusa|tomorrow|today|hari ini)(?: (?:pagi|petang|malam|morning|afternoon|evening))?[.?]?", command):
@@ -170,8 +173,14 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
     if not state and message.strip().casefold().rstrip("!.") in {"yes", "ya", "boleh", "ok", "sure", "nak"}:
         message = "nak book"
     previous = nlu.ConversationContext(**state["context"]) if state.get("context") else None
+    if state.get("awaitingRevision") and re.fullmatch(r"(?:book |option |slot )?[1-3]", followups.clean(message)):
+        return revisions.clarify({"missing": state["awaitingRevision"]}, state, cfg)
+    if edit := decision.get("edit"):
+        if "replacement" not in edit:
+            return revisions.clarify(edit, state, cfg)
+        message = edit["replacement"]
     choice = re.fullmatch(r"(?:book|tempah)\s+(?:option\s*)?([0-9]{1,2})", message.strip().lower())
-    if choice:
+    if choice and not decision.get("edit"):
         choices = state.get("choices", [])
         index = int(choice[1])-1
         if not previous or not choices:
@@ -269,5 +278,8 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
         from .reply_bridge import make_plan
         reply_plan.update(make_plan(cfg, info, decision, status, missing, previous, temporal))
     note = " · ".join(filter(None,[info["intent"],info["service"],info["location"],info["urgency"],status]))
-    return answer, {"context":ctx,"choices":selectable,
-                    "allowLater": bool(slots) or state.get("allowLater", False)}, None, note
+    updated = {"context":ctx, "choices":selectable,
+               "allowLater": bool(slots) or state.get("allowLater", False)}
+    if state.get("awaitingRevision") and ctx == state.get("context") and not selectable:
+        updated["awaitingRevision"] = state["awaitingRevision"]
+    return answer, updated, None, note
