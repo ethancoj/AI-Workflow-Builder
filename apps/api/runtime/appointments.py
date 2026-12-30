@@ -183,7 +183,7 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
                      preferredWindow="anytime", ambiguityFlags=[])
         valid = nlu.generate_slots(previous.service, exact, cfg.scheduling, occupied)
         if selected not in valid:
-            return "That time is unavailable now. Please check another time.", state, None, "Conflict"
+            return followups.refresh_offer(state, previous, cfg, occupied, "Conflict")
         slot = dict(selected, service=previous.service, area=previous.location)
         answer = (f"{previous.service} in {previous.location} on {slot['date']} at {slot['start']} "
                   f"is held for {cfg.scheduling.softLockMinutes} minutes. Reply CONFIRM or RELEASE.")
@@ -260,4 +260,5 @@ def respond(cfg, message, state, occupied, decision, reply_plan=None):
         from .reply_bridge import make_plan
         reply_plan.update(make_plan(cfg, info, decision, status, missing, previous, temporal))
     note = " · ".join(filter(None,[info["intent"],info["service"],info["location"],info["urgency"],status]))
-    return answer, {"context":ctx,"choices":selectable}, None, note
+    return answer, {"context":ctx,"choices":selectable,
+                    "allowLater": bool(slots) or state.get("allowLater", False)}, None, note

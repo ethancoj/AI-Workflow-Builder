@@ -44,6 +44,30 @@ def menu(previous, slots, ms=False):
     return "\n".join(lines)
 
 
+def refresh_offer(state, previous, cfg, occupied, note, *, repeat=False):
+    """Recheck inside the caller's calendar transaction. Never reserve a replacement."""
+    from . import rojak
+    old = state["choices"]
+    ms = state.get("language") == "ms"
+    query = dict(anchorDate=old[0]["date"], preferredWindow=previous.preferredWindow,
+                 preferredTime=previous.preferredTime, ambiguityFlags=[])
+    available = rojak.generate_slots(previous.service, query, cfg.scheduling, occupied, limit=None)
+    if repeat and all(slot in available for slot in old):
+        return menu(previous, old, ms), state, None, note
+    # Keep the displayed range for narrowed lists. Do not silently relax an exact time.
+    fresh = [slot for slot in old if slot in available]
+    if not fresh and not previous.preferredTime and state.get("allowLater"):
+        fresh = [slot for slot in available if slot["start"] > old[-1]["start"]][:3]
+    if fresh:
+        lead = ("Slot tadi dah tak tersedia. Ini pilihan terkini:" if ms else
+                "Availability has changed. Please choose from the updated times:")
+        answer = lead + "\n" + menu(previous, fresh, ms)
+    else:
+        answer = ("Slot tadi dah tak tersedia. Belum ada tempahan. Nak cuba waktu atau tarikh lain?" if ms else
+                  "That time is no longer available. Nothing is reserved. What other time or day would suit you?")
+    return answer, dict(state, choices=fresh), None, note
+
+
 def followup(message, state, previous, cfg, occupied, decision):
     """Handle short interruptions without losing the displayed numbering."""
     from . import rojak
@@ -85,9 +109,9 @@ def followup(message, state, previous, cfg, occupied, decision):
     if re.fullmatch(r"(?:berapa|brp|harga|how much|price|mahal tak)(?: ni| tu| ya| eh)?", text):
         return "Harga perlu disahkan oleh kedai. Slot tadi masih belum ditempah.", state, None, "Price question"
     if re.search(r"\b(?:repeat|ulang|show again|list again|slot tadi|slots again|pilihan tadi)\b", text):
-        return menu(previous, choices), state, None, "Repeated options"
+        return refresh_offer(state, previous, cfg, occupied, "Repeated options", repeat=True)
     if re.search(r"\b(?:pukul berapa|jam berapa|what time|which time|what was|start when)\b", text) and not re.search(r"\b(latest|earliest)\b", text):
-        return menu(previous, choices), state, None, "Option question"
+        return refresh_offer(state, previous, cfg, occupied, "Option question", repeat=True)
     query = re.fullmatch(r"(.+?) (?:still available|available|boleh(?: tak)?|can or not|masih ada(?: tak)?|ok tak|can ah)", text)
     if query:
         index = selection(query[1], len(choices))
@@ -97,7 +121,7 @@ def followup(message, state, previous, cfg, occupied, decision):
             if slot in rojak.generate_slots(previous.service, exact, cfg.scheduling, occupied):
                 return (f"Option {index} ({slot['start']}-{slot['end']}) is available now. "
                         f"Reply BOOK {index} to hold it.", state, None, "Checked option")
-            return "That time is no longer available. Try another option.", state, None, "Option unavailable"
+            return refresh_offer(state, previous, cfg, occupied, "Option unavailable")
     text = re.sub(r"^ada (?:yg|yang) ", "ada ", text)
     bound = re.fullmatch(r"(?:anything |got )?(after|before|lepas|sebelum) (\d{1,2}(?::\d{2})?\s*(?:am|pm))(?: got| boleh| can)?", text)
     if bound or re.fullmatch(r"(?:ada |got |any |anything |boleh |can )*(?:lagi |lebih |a bit )*(?:lewat|lambat|later|earlier|awal)(?: sikit| a bit| tak| lagi| one| slot| boleh| can)*", text):
@@ -115,7 +139,7 @@ def followup(message, state, previous, cfg, occupied, decision):
         if not options:
             return "No other times in that direction that day. Want to try another date?", state, None, "No more options"
         context = dict(state["context"], preferredTime=None, preferredWindow="anytime")
-        return menu(previous, options), dict(state, context=context, choices=options), None, "More options"
+        return menu(previous, options), dict(state, context=context, choices=options, allowLater=False), None, "More options"
     return interpret_offer(text, state, previous, cfg, occupied, decision)
 
 
@@ -195,7 +219,7 @@ def interpret_offer(text, state, previous, cfg, occupied, decision):
         return ("Tak ada slot lain yang sesuai hari itu. Nak cuba hari lain?" if ms else
                 "I couldn’t find a matching time that day. Would another day work?", state, None, "No match")
     context = dict(state["context"], preferredWindow=window, preferredTime=None)
-    return menu(previous, options, ms), dict(state, context=context, choices=options), None, "Time preference " + action
+    return menu(previous, options, ms), dict(state, context=context, choices=options, allowLater=False), None, "Time preference " + action
 
 
 def normalize_reply(message, previous):
