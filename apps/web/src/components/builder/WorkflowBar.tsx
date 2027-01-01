@@ -8,7 +8,7 @@ import { useTestRunStore } from '@/lib/workflow/testRunStore'
 import { ChecksButton } from './WorkflowChecks'
 import { apiFetch } from '@/lib/api'
 import { DEFAULT_WORKFLOW_NAME, useBuilderStore } from '@/lib/workflow/builderStore'
-import { photoQuoteTemplate, type TemplateRubric } from '@/lib/workflow/templates'
+import { appointmentTemplate, photoQuoteTemplate, type TemplateRubric } from '@/lib/workflow/templates'
 import {
   createWorkflow,
   getWorkflow,
@@ -172,18 +172,20 @@ export default function WorkflowBar() {
     setStatus(null)
   }
 
-  const startFromTemplate = async () => {
+  const startFromTemplate = async (mode = 'photo-quote') => {
     if (!confirmDiscard()) return
     setBusy(true)
-    const { rubric, service } = await latestRubric()
-    const { name, flow } = photoQuoteTemplate(rubric, service)
+    const { rubric, service } = mode === 'appointment' ? { rubric: null, service: undefined } : await latestRubric()
+    const { name, flow } = mode === 'photo-quote' ? photoQuoteTemplate(rubric, service)
+      : appointmentTemplate(mode === 'photo-appointment', rubric)
     useBuilderStore.getState().loadTemplate(name, flow)
     setUrlWorkflowId(null)
     setBusy(false)
     requestAnimationFrame(() => fitView({ padding: 0.15, maxZoom: 1 }))
     showStatus({
       kind: 'ok',
-      text: rubric ? `Template ready, using “${rubric.name}”. Try it in Test chat, then Save.` : 'Template ready. Pick a pricing rubric in the Photo Quote step.',
+      text: mode === 'appointment' ? 'Review the sample services and hours, then open Test chat.'
+        : rubric ? `Template ready, using “${rubric.name}”. Try it in Test chat, then Save.` : 'Template ready. Pick a pricing rubric in the Photo Quote step.',
     })
   }
 
@@ -244,6 +246,7 @@ export default function WorkflowBar() {
           onChange={(e) => {
             if (e.target.value === 'blank') startNew()
             else if (e.target.value === 'photo-quote') startFromTemplate()
+            else if (['appointment', 'photo-appointment'].includes(e.target.value)) startFromTemplate(e.target.value)
           }}
           aria-label="Start a new workflow"
           className={buttonClass}
@@ -251,6 +254,8 @@ export default function WorkflowBar() {
           <option value="">New…</option>
           <option value="blank">Blank workflow</option>
           <option value="photo-quote">From template: Photo quote chatbot</option>
+          <option value="appointment">From template: Manglish appointment</option>
+          <option value="photo-appointment">From template: Photo quote + appointment</option>
         </select>
         <button onClick={() => save(true)} disabled={busy} className={buttonClass} title="Save as a separate workflow">
           Save as copy

@@ -2,7 +2,7 @@
 Real AI services behind the workflow runtime (see runtime/engine.py for the Services contract).
 
 - Replies and intent classification: OpenAI GPT-4o Mini (RUNTIME_LLM_MODEL to override).
-  Intent classification is a stand-in until Wang Ruoxu's Manglish NLU module is integrated.
+  Appointment dialogue uses the same reply method after Module 1 plans the next question.
 - Photo quotes: the same pipeline as /api/quotes/assess (shared prompt, level check,
   confidence gating), with the model chosen by RUNTIME_VISION_MODEL (default gpt4o).
   A photo is "unusable" when no rubric level fits or confidence is below UNUSABLE_BELOW,
@@ -52,7 +52,8 @@ class LiveServices:
     def __init__(self, merchant_id: str):
         self.merchant_id = merchant_id
 
-    async def reply(self, persona: str, instructions: str, history: list[dict[str, str]]) -> str:
+    async def reply(self, persona: str, instructions: str, history: list[dict[str, str]], *,
+                    appointment_provider: str | None = None) -> str:
         system = f"{REPLY_RULES}\n\nWho you are: {persona or 'a helpful assistant for the business'}\n"
         if instructions.strip():
             system += f"What to do in this step (from the business owner): {instructions}\n"
@@ -61,9 +62,24 @@ class LiveServices:
             for h in history
         ]
         try:
-            res = await _openai().chat.completions.create(
-                model=_llm_model(), messages=messages, max_tokens=200, temperature=0.4
-            )
+            if appointment_provider is None:
+                res = await _openai().chat.completions.create(
+                    model=_llm_model(), messages=messages, max_tokens=200, temperature=0.4
+                )
+            else:
+                import httpx
+                import openai
+                if appointment_provider == "local":
+                    port = int(os.getenv("APPOINTMENT_LLM_PORT", "18085"))
+                    url, key, model = f"http://127.0.0.1:{port}/v1", "local-only", "local-qwen"
+                elif appointment_provider == "openai":
+                    url, key, model = "https://api.openai.com/v1", os.environ["OPENAI_API_KEY"], _llm_model()
+                else:
+                    raise ValueError("Unknown appointment reply provider")
+                async with openai.AsyncOpenAI(api_key=key, base_url=url, max_retries=0,
+                        http_client=httpx.AsyncClient(trust_env=False, timeout=10)) as client:
+                    res = await client.chat.completions.create(
+                        model=model, messages=messages, max_tokens=64, temperature=0.35, store=False)
         except HTTPException:
             raise
         except Exception as exc:
@@ -103,5 +119,6 @@ class LiveServices:
             confidence=confidence,
             escalated=escalated,
             reasoning=str(vlm.get("reasoning", "")),
+            service_type=rubric.service_type or "",
             unusable=confidence < UNUSABLE_BELOW,
         )

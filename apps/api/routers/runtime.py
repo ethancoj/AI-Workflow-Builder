@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict
-from typing import Optional
+from typing import Optional, Literal
+from pydantic import BaseModel, Field
+from runtime.booking_management import merchant_action
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
 from merchant_auth import current_merchant_id
 from routers.quotes import ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES
@@ -21,6 +23,22 @@ from runtime.engine import Message, WorkflowError, run_turn
 from runtime.services import LiveServices
 
 router = APIRouter(prefix="/api/runtime", tags=["Workflow runtime"])
+
+
+class BookingRequest(BaseModel):
+    action: Literal["list", "options", "cancel", "reschedule"]
+    reference: str = Field(default="", max_length=32)
+    version: int = Field(default=0, ge=0)
+    day: str = Field(default="", max_length=10)
+    start: str = Field(default="", max_length=5)
+
+
+@router.post("/appointments")
+def manage(request: BookingRequest, merchant_id: str = Depends(current_merchant_id)):
+    try:
+        return merchant_action(merchant_id, request)
+    except WorkflowError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 MAX_FLOW_CHARS = 500_000
 MAX_TEXT_CHARS = 2_000
@@ -39,6 +57,7 @@ def _json_field(raw: Optional[str], name: str):
 
 @router.post("/test")
 async def test_message(
+    request: Request,
     flow_json: str = Form(...),
     state_json: Optional[str] = Form(None),
     text: str = Form(""),
@@ -47,7 +66,9 @@ async def test_message(
 ) -> dict:
     flow = _json_field(flow_json, "flow_json")
     state = _json_field(state_json, "state_json")
-    text = text[:MAX_TEXT_CHARS]
+    # Truncation can turn "confirm ... don't" into an affirmative command.
+    if len(text) > MAX_TEXT_CHARS:
+        raise HTTPException(status_code=413, detail=f"Please shorten your message to {MAX_TEXT_CHARS} characters.")
 
     image_bytes = image_type = None
     if image is not None:
@@ -62,7 +83,8 @@ async def test_message(
         raise HTTPException(status_code=422, detail="Send a message or a photo.")
 
     try:
-        result = await run_turn(flow, state, Message(text, image_bytes, image_type), LiveServices(merchant_id))
+        factory = getattr(request.app.state, "runtime_services", LiveServices)
+        result = await run_turn(flow, state, Message(text, image_bytes, image_type), factory(merchant_id))
     except WorkflowError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

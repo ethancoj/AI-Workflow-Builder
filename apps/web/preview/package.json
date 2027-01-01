@@ -1,0 +1,6 @@
+{
+  "name": "appointment-preview",
+  "private": true,
+  "scripts": { "build": "cd .. && node preview/build.cjs" },
+  "devDependencies": { "esbuild": "0.27.7" }
+}

@@ -1,0 +1,310 @@
+[
+ [
+  "Aircon",
+  [
+   [
+    "book",
+    "boleh book servis aircond kat sj esok",
+    0,
+    2
+   ],
+   [
+    "book",
+    "tempah chemical wash in Kuala Lumpur",
+    1,
+    1
+   ],
+   [
+    "book",
+    "reserve isi gas dekat pj",
+    2,
+    0
+   ],
+   [
+    "availability",
+    "any slot for ac service in kl?",
+    0,
+    1
+   ],
+   [
+    "availability",
+    "boleh fit me in for cuci kimia kat subang?",
+    1,
+    2
+   ],
+   [
+    "availability",
+    "got space for gas top-up pj tak?",
+    2,
+    0
+   ],
+   [
+    "quote",
+    "berapa harga chemical wash pj",
+    1,
+    0
+   ],
+   [
+    "quote",
+    "ac service brp kat sj?",
+    0,
+    2
+   ],
+   [
+    "quote",
+    "what do you charge to top up gas?",
+    2,
+    -1
+   ],
+   [
+    "general",
+    "what services do you have?",
+    -1,
+    -1
+   ],
+   [
+    "general",
+    "do you cover KL?",
+    -1,
+    1
+   ],
+   [
+    "general",
+    "aircon service berapa lama",
+    0,
+    -1
+   ]
+  ]
+ ],
+ [
+  "Salon",
+  [
+   [
+    "book",
+    "book potong rambut sj lusa",
+    0,
+    2
+   ],
+   [
+    "book",
+    "nak tempah hair colouring di petaling jaya",
+    1,
+    0
+   ],
+   [
+    "book",
+    "can you pencil me in for cuci rambut in KL?",
+    2,
+    1
+   ],
+   [
+    "availability",
+    "trim fringe esok ada kosong?",
+    0,
+    -1
+   ],
+   [
+    "availability",
+    "can squeeze me in for warna rambut in subang?",
+    1,
+    2
+   ],
+   [
+    "availability",
+    "hair wash pj free tak",
+    2,
+    0
+   ],
+   [
+    "quote",
+    "haircut price in KL pls",
+    0,
+    1
+   ],
+   [
+    "quote",
+    "dye hair brp ah",
+    1,
+    -1
+   ],
+   [
+    "quote",
+    "cuci rambut dekat sj how much",
+    2,
+    2
+   ],
+   [
+    "general",
+    "you guys open till when?",
+    -1,
+    -1
+   ],
+   [
+    "general",
+    "yg kat sj buka pukul berapa?",
+    -1,
+    2
+   ],
+   [
+    "general",
+    "how long does hair colouring take?",
+    1,
+    -1
+   ]
+  ]
+ ],
+ [
+  "Workshop",
+  [
+   [
+    "book",
+    "book oil change kat KL",
+    0,
+    1
+   ],
+   [
+    "book",
+    "tempah tukar tayar kat sj",
+    1,
+    2
+   ],
+   [
+    "book",
+    "reserve brake inspection in pj",
+    2,
+    0
+   ],
+   [
+    "availability",
+    "servis minyak ada slot kat subang?",
+    0,
+    2
+   ],
+   [
+    "availability",
+    "got space for tyre replacement?",
+    1,
+    -1
+   ],
+   [
+    "availability",
+    "free tak check brek KL?",
+    2,
+    1
+   ],
+   [
+    "quote",
+    "what's the damage for oil service?",
+    0,
+    -1
+   ],
+   [
+    "quote",
+    "tukar tayar brp sj",
+    1,
+    2
+   ],
+   [
+    "quote",
+    "brake inspection berapa caj pj",
+    2,
+    0
+   ],
+   [
+    "general",
+    "what time do you close",
+    -1,
+    -1
+   ],
+   [
+    "general",
+    "ada branch kat kl?",
+    -1,
+    1
+   ],
+   [
+    "general",
+    "oil change take how long?",
+    0,
+    -1
+   ]
+  ]
+ ],
+ [
+  "Clinic",
+  [
+   [
+    "book",
+    "book dental checkup in petaling jaya",
+    0,
+    0
+   ],
+   [
+    "book",
+    "tempah cuci gigi di sj",
+    1,
+    2
+   ],
+   [
+    "book",
+    "pencil me in for check teeth in kl",
+    0,
+    1
+   ],
+   [
+    "availability",
+    "scaling at sj got slot?",
+    1,
+    2
+   ],
+   [
+    "availability",
+    "esok free tak check gigi pj",
+    0,
+    0
+   ],
+   [
+    "availability",
+    "any chance of teeth cleaning tomorrow?",
+    1,
+    -1
+   ],
+   [
+    "quote",
+    "dental checkup kat kl brp?",
+    0,
+    1
+   ],
+   [
+    "quote",
+    "how much for scaling",
+    1,
+    -1
+   ],
+   [
+    "quote",
+    "harga pemeriksaan gigi kat subang",
+    0,
+    2
+   ],
+   [
+    "general",
+    "hi there",
+    -1,
+    -1
+   ],
+   [
+    "general",
+    "where in Kuala Lumpur?",
+    -1,
+    1
+   ],
+   [
+    "general",
+    "how long for cuci gigi?",
+    1,
+    -1
+   ]
+  ]
+ ]
+]

@@ -1,5 +1,5 @@
 import type { Edge } from '@xyflow/react'
-import { newId } from './nodeMeta'
+import { createNode, newId } from './nodeMeta'
 import {
   CONDITION_ELSE_HANDLE,
   QUOTE_ESCALATED_HANDLE,
@@ -12,6 +12,24 @@ import {
 // edits them on the canvas like anything they built themselves.
 
 export type TemplateRubric = { id: string; name: string } | null
+
+export function appointmentTemplate(withPhoto: boolean, rubric: TemplateRubric): { name: string; flow: WorkflowJson } {
+  const start = createNode('start', { x: 48, y: 0 })
+  const visit = createNode('appointment', { x: 0, y: withPhoto ? 360 : 160 })
+  const nodes = [start, visit]
+  const edge = (source: string, target: string, sourceHandle: string | null = null): Edge =>
+    ({ id: newId('edge'), source, target, sourceHandle, targetHandle: null })
+  let edges = [edge(start.id, visit.id)]
+  if (withPhoto) {
+    const quote = newId('quote')
+    const review = createNode('end', { x: 320, y: 360 })
+    nodes.push({ id: quote, type: 'quote', position: { x: 0, y: 150 },
+      data: { rubricId: rubric?.id ?? null, rubricName: rubric?.name ?? null } }, review)
+    edges = [edge(start.id, quote), edge(quote, visit.id, QUOTE_QUOTED_HANDLE),
+      edge(quote, review.id, QUOTE_ESCALATED_HANDLE)]
+  }
+  return { name: withPhoto ? 'Photo quote + appointment' : 'Manglish appointment', flow: { version: 1, nodes, edges } }
+}
 
 const PERSONA = 'Friendly and helpful staff at a small local service business'
 

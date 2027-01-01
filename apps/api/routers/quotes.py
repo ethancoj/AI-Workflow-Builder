@@ -23,8 +23,6 @@ import os
 import uuid
 from typing import Literal, Optional
 
-import google.generativeai as genai
-from google import genai
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 
 from merchant_auth import current_merchant_id
@@ -179,6 +177,7 @@ def _parse_json(raw: str) -> dict:
 
 
 async def _call_gemini(image_bytes: bytes, media_type: str, rubric: Rubric) -> dict:
+    from google import genai
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     
     import PIL.Image

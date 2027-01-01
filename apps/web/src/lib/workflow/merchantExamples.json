@@ -1,0 +1,46 @@
+[
+  {
+    "industry": "Aircon",
+    "business": "CoolBreeze",
+    "services": "Aircon Service, Chemical Wash, Gas Top-Up",
+    "minutes": "90, 120, 60",
+    "serviceNames": "Aircon Service = servis aircond, ac service",
+    "urgent": "leaking, urgent",
+    "buffer": "30",
+    "areas": "Petaling Jaya, Kuala Lumpur, Subang Jaya",
+    "areaNames": "Subang Jaya = subang, sj"
+  },
+  {
+    "industry": "Salon",
+    "business": "Dahlia Studio",
+    "services": "Haircut, Hair Colouring, Hair Wash",
+    "minutes": "30, 90, 30",
+    "serviceNames": "Haircut = trim fringe, gunting poni",
+    "urgent": "urgent",
+    "buffer": "0",
+    "areas": "Petaling Jaya, Kuala Lumpur, Subang Jaya",
+    "areaNames": "Subang Jaya = subang, sj"
+  },
+  {
+    "industry": "Workshop",
+    "business": "Jaya Motors",
+    "services": "Oil Change, Tyre Replacement, Brake Inspection",
+    "minutes": "45, 60, 30",
+    "serviceNames": "Oil Change = servis minyak, oil service",
+    "urgent": "urgent, breakdown",
+    "buffer": "0",
+    "areas": "Petaling Jaya, Kuala Lumpur, Subang Jaya",
+    "areaNames": "Subang Jaya = subang, sj"
+  },
+  {
+    "industry": "Clinic",
+    "business": "Sentosa Dental",
+    "services": "Dental Checkup, Scaling",
+    "minutes": "30, 45",
+    "serviceNames": "Dental Checkup = check teeth, pemeriksaan gigi",
+    "urgent": "urgent",
+    "buffer": "0",
+    "areas": "Petaling Jaya, Kuala Lumpur, Subang Jaya",
+    "areaNames": "Subang Jaya = subang, sj"
+  }
+]

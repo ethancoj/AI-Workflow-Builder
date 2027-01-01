@@ -11,6 +11,7 @@ import {
   QUOTE_ESCALATED_HANDLE,
   QUOTE_QUOTED_HANDLE,
   type ConditionNode,
+  type AppointmentNode,
   type EndNode,
   type LlmNode,
   type QuoteNode,
@@ -176,6 +177,12 @@ function EndNodeView({ id, data, selected }: NodeProps<EndNode>) {
 
 // Defined at module level so React Flow gets a stable object (it warns otherwise).
 export const nodeTypes: NodeTypes = {
+  appointment: ({ id, data, selected }: NodeProps<AppointmentNode>) => (
+    <NodeCard id={id} type="appointment" selected={selected} hasInput>
+      <Summary text={data.business} empty="Set your business name" />
+      <Summary text={data.areas} empty="Add service areas" />
+    </NodeCard>
+  ),
   start: StartNodeView,
   llm: LlmNodeView,
   condition: ConditionNodeView,
